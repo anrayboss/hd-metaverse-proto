@@ -12,10 +12,195 @@ import {
   RING_RADII,
 } from '../data/mandalaData';
 import { ENABLE_SUN_GUIDE, useWorldStore } from '../store/useWorldStore';
-import { getActivePlanetList, PLANET_SYMBOLS } from '../engine/hdCalculator';
+import {
+  CelestialBodyKey,
+  getMandalaPlanetList,
+  isAngleBody,
+  PLANET_SYMBOLS,
+} from '../engine/hdCalculator';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 
-type PlanetKey = keyof typeof PLANET_SYMBOLS;
+type PlanetKey = CelestialBodyKey;
+
+const ANGLE_SUPERSCRIPT_PARTS: Partial<Record<CelestialBodyKey, [string, string]>> = {
+  ASC: ['A', 'SC'],
+  DSC: ['D', 'SC'],
+  MC: ['M', 'C'],
+  IC: ['I', 'C'],
+};
+
+const GLYPH_TEX_CACHE = new Map<string, THREE.CanvasTexture>();
+
+function getPlanetGlyphTexture(body: CelestialBodyKey, sym: string, color: string): THREE.CanvasTexture {
+  const cacheKey = `${body}|${sym}|${color}`;
+  const cached = GLYPH_TEX_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  const size = 160;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = color;
+    ctx.textBaseline = 'middle';
+
+    const angleParts = ANGLE_SUPERSCRIPT_PARTS[body];
+    if (angleParts) {
+      const [mainChar, supText] = angleParts;
+      const mainFont = '700 76px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
+      const supFont = '700 44px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
+      ctx.font = mainFont;
+      const mainW = ctx.measureText(mainChar).width;
+      ctx.font = supFont;
+      const supW = ctx.measureText(supText).width;
+      const totalW = mainW + supW + 2;
+      const startX = (size - totalW) / 2;
+
+      ctx.textAlign = 'left';
+      ctx.font = mainFont;
+      ctx.fillText(mainChar, startX, size * 0.56);
+      ctx.font = supFont;
+      ctx.fillText(supText, startX + mainW + 2, size * 0.42);
+    } else {
+      ctx.textAlign = 'center';
+      ctx.font =
+        '700 104px "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+      ctx.fillText(sym, size / 2, size * 0.52);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 16;
+  tex.needsUpdate = true;
+  GLYPH_TEX_CACHE.set(cacheKey, tex);
+  return tex;
+}
+
+/**
+ * 沿圓弧路徑彎曲排列的高解析路徑文字（支援繁體中文、八卦與星座符號，上下半圓自動正向閱讀）
+ */
+function CurvedArcLabel3D({
+  text,
+  rIn,
+  rOut,
+  midAngle,
+  spanAngle,
+  y,
+  color,
+  fontFillRatio = 0.52,
+}: {
+  text: string;
+  rIn: number;
+  rOut: number;
+  midAngle: number;
+  spanAngle: number;
+  y: number;
+  color: string;
+  fontFillRatio?: number;
+}) {
+  const { geometry, texture } = useMemo(() => {
+    const rMid = (rIn + rOut) / 2;
+    const bandH = Math.max(0.5, rOut - rIn);
+    const arcLen = Math.max(1, rMid * spanAngle);
+    const segments = Math.max(12, Math.min(48, Math.round((spanAngle / (Math.PI * 2)) * 128)));
+
+    // 下半圓（sin(midAngle) > 0.08，3 點鐘～9 點鐘下方）反轉方向讓文字保持正向易讀
+    const isBottomHalf = Math.sin(midAngle) > 0.08;
+    const aStart = isBottomHalf ? midAngle + spanAngle / 2 : midAngle - spanAngle / 2;
+    const aEnd = isBottomHalf ? midAngle - spanAngle / 2 : midAngle + spanAngle / 2;
+
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+
+    for (let i = 0; i <= segments; i++) {
+      const u = i / segments;
+      const a = aStart + (aEnd - aStart) * u;
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+
+      // v=0 為文字底部、v=1 為文字頂部
+      const rBottom = isBottomHalf ? rOut : rIn;
+      const rTop = isBottomHalf ? rIn : rOut;
+
+      positions.push(cos * rBottom, 0, sin * rBottom);
+      uvs.push(u, 0);
+
+      positions.push(cos * rTop, 0, sin * rTop);
+      uvs.push(u, 1);
+    }
+
+    for (let i = 0; i < segments; i++) {
+      const b0 = i * 2;
+      const t0 = b0 + 1;
+      const b1 = b0 + 2;
+      const t1 = b0 + 3;
+      indices.push(b0, b1, t0, t0, b1, t1);
+    }
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geom.setIndex(indices);
+    geom.computeBoundingSphere();
+
+    // 依真實弧長與環寬比例建立 1:1 零變形高解析 Canvas
+    const canvasH = 144;
+    const canvasW = Math.min(2048, Math.max(256, Math.round((arcLen / bandH) * canvasH)));
+    const canvas = document.createElement('canvas');
+    canvas.width = canvasW;
+    canvas.height = canvasH;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, canvasW, canvasH);
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      let fontPx = Math.round(canvasH * fontFillRatio);
+      const fontFamily =
+        '"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Segoe UI Symbol", sans-serif';
+      ctx.font = `700 ${fontPx}px ${fontFamily}`;
+      const maxTextW = canvasW * 0.9;
+      const measured = ctx.measureText(text).width;
+      if (measured > maxTextW && measured > 0) {
+        fontPx = Math.max(20, Math.floor((fontPx * maxTextW) / measured));
+        ctx.font = `700 ${fontPx}px ${fontFamily}`;
+      }
+      ctx.fillText(text, canvasW / 2, canvasH / 2 + 2);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 16;
+    tex.needsUpdate = true;
+
+    return { geometry: geom, texture: tex };
+  }, [text, rIn, rOut, midAngle, spanAngle, color, fontFillRatio]);
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+      texture.dispose();
+    };
+  }, [geometry, texture]);
+
+  return (
+    <mesh geometry={geometry} position={[0, y, 0]} renderOrder={4}>
+      <meshBasicMaterial
+        map={texture}
+        transparent
+        alphaTest={0.02}
+        depthWrite={false}
+        side={THREE.DoubleSide}
+        toneMapped={false}
+      />
+    </mesh>
+  );
+}
 
 /** 輔助：將一段 XZ 平面圓弧環面（rIn..rOut, a0..a1）推入頂點與顏色陣列 */
 function pushArcRingBand(
@@ -556,9 +741,9 @@ export function MandalaRing3D() {
   const vectorFloor = useMemo(() => {
     const activeLines = new Map<string, { d: boolean; p: boolean }>();
     const gatePlanets = new Map<number, Array<{ body: PlanetKey; sym: string; side: 'd' | 'p' }>>();
-    const activePlanets = getActivePlanetList(planetToggles);
+    const mandalaPlanets = getMandalaPlanetList(planetToggles);
     if (chart.design && chart.personality) {
-      for (const body of activePlanets) {
+      for (const body of mandalaPlanets) {
         const sym = PLANET_SYMBOLS[body];
         if (viewMode === 0 || viewMode === 1) {
           const item = chart.design[body];
@@ -779,10 +964,18 @@ export function MandalaRing3D() {
     };
   }, [vectorFloor]);
 
-  // 十六神格、十二星座、易經八卦大區塊鳥瞰文字（讓鳥瞰圖跟海報一樣清晰！）
+  // 四象限、十六神格、十二星座、易經八卦沿圓弧路徑文字
   const ringLabels = useMemo(() => {
-    const items: Array<{ key: string; text: string; r: number; angle: number; size: number }> = [];
-    // 四象限文字（各佔 16 閘門中點）
+    const items: Array<{
+      key: string;
+      text: string;
+      rIn: number;
+      rOut: number;
+      angle: number;
+      spanAngle: number;
+      fontFillRatio: number;
+    }> = [];
+    // 四象限文字（各佔 16 閘門，共 90°）
     const quadCenters: Array<[string, number]> = [
       ['第一象限：起始（開創・心智）', 9.5],
       ['第二象限：文明（形式）', 25.5],
@@ -791,33 +984,66 @@ export function MandalaRing3D() {
     ];
     for (const [text, idx] of quadCenters) {
       const a = -Math.PI / 2 - ((idx - 57.5) / 64) * Math.PI * 2;
-      items.push({ key: `q-${idx}`, text, r: RING_RADII.quadrant, angle: a, size: 2.3 });
+      items.push({
+        key: `q-${idx}`,
+        text,
+        rIn: 82.0,
+        rOut: 88.6,
+        angle: a,
+        spanAngle: Math.PI * 0.44,
+        fontFillRatio: 0.48,
+      });
     }
-    // 十六神格（每 4 閘門 1 個）
+    // 十六神格（每 4 閘門 1 個，共 22.5°）
     for (let i = 0; i < 16; i++) {
       const midIdx = (i * 4 + 62 + 1.5) % 64;
       const g = MANDALA_GATES[Math.floor(midIdx)];
       const a = -Math.PI / 2 - ((midIdx - 57.5) / 64) * Math.PI * 2;
-      items.push({ key: `gh-${i}`, text: g.godhead, r: RING_RADII.godhead, angle: a, size: 1.55 });
+      items.push({
+        key: `gh-${i}`,
+        text: g.godhead,
+        rIn: 57.0,
+        rOut: 63.6,
+        angle: a,
+        spanAngle: ((Math.PI * 2) / 16) * 0.92,
+        fontFillRatio: 0.5,
+      });
     }
-    // 十二星座（精準對齊天蠍與射手交界 = Gate 14 與 Gate 34 交界）
+    // 十二星座（精準對齊天蠍與射手交界 = Gate 14 與 Gate 34 交界，共 30°）
     for (let i = 0; i < 12; i++) {
       const midIdx = ((i + 0.5) * (64 / 12) - 5 / 6 + 64) % 64;
       const g = MANDALA_GATES[Math.floor(midIdx)];
       const a = -Math.PI / 2 - ((midIdx - 57.5) / 64) * Math.PI * 2;
-      items.push({ key: `zod-${i}`, text: g.zodiac, r: RING_RADII.zodiac, angle: a, size: 1.45 });
+      items.push({
+        key: `zod-${i}`,
+        text: g.zodiac,
+        rIn: 48.0,
+        rOut: 54.6,
+        angle: a,
+        spanAngle: ((Math.PI * 2) / 12) * 0.88,
+        fontFillRatio: 0.52,
+      });
     }
-    // 易經八卦（每 8 閘門 1 個；乾卦對齊 Gate 1 (50) ~ Gate 11 (57)）
+    // 易經八卦（每 8 閘門 1 個；乾卦對齊 Gate 1 (50) ~ Gate 11 (57)，共 45°）
     for (let i = 0; i < 8; i++) {
       const midIdx = (i * 8 + 2 + 3.5) % 64;
       const g = MANDALA_GATES[Math.floor(midIdx)];
       const a = -Math.PI / 2 - ((midIdx - 57.5) / 64) * Math.PI * 2;
-      items.push({ key: `tri-${i}`, text: g.trigram, r: RING_RADII.trigram, angle: a, size: 1.45 });
+      items.push({
+        key: `tri-${i}`,
+        text: g.trigram,
+        rIn: 39.0,
+        rOut: 45.6,
+        angle: a,
+        spanAngle: ((Math.PI * 2) / 8) * 0.88,
+        fontFillRatio: 0.5,
+      });
     }
     return items;
   }, []);
 
-  const labelY = config.ringLabelY;
+  const labelY = Math.max(config.floorY + 0.048, config.ringLabelY);
+  const labelColor = isLight ? '#1e293b' : '#cbd5e1';
 
   return (
     <group>
@@ -886,45 +1112,53 @@ export function MandalaRing3D() {
         </mesh>
       )}
 
-      {/* 向量層 5：3D 啟動星體符號（地球採純向量無縫十字圓環；其餘採 MSDF 向量字型） */}
-      {vectorFloor.planetItems.map((item) =>
-        item.body === 'Earth' ? (
-          <VectorEarthSymbol
-            key={item.key}
-            position={[item.x, config.floorY + 0.044, item.z]}
-            color={item.color}
-            radius={0.62}
-          />
-        ) : (
-          <Text
+      {/* 向量層 5：3D 啟動星體與四大尖軸符號（地球採純向量無縫十字圓環；其餘與尖軸採高解析快取字形確保 ⚷/⚸/Aˢᶜ 完整顯示） */}
+      {vectorFloor.planetItems.map((item) => {
+        if (item.body === 'Earth') {
+          return (
+            <VectorEarthSymbol
+              key={item.key}
+              position={[item.x, config.floorY + 0.044, item.z]}
+              color={item.color}
+              radius={0.62}
+            />
+          );
+        }
+        const tex = getPlanetGlyphTexture(item.body, item.sym, item.color);
+        const planeSize = isAngleBody(item.body) ? 2.25 : 2.1;
+        return (
+          <mesh
             key={item.key}
             position={[item.x, config.floorY + 0.044, item.z]}
             rotation={[-Math.PI / 2, 0, 0]}
-            fontSize={1.55}
-            color={item.color}
-            anchorX="center"
-            anchorY="middle"
-            fontWeight={700}
+            renderOrder={5}
           >
-            {item.sym}
-          </Text>
-        )
-      )}
+            <planeGeometry args={[planeSize, planeSize]} />
+            <meshBasicMaterial
+              map={tex}
+              transparent
+              alphaTest={0.02}
+              depthWrite={false}
+              side={THREE.DoubleSide}
+              toneMapped={false}
+            />
+          </mesh>
+        );
+      })}
 
-      {/* 鳥瞰圖象限／神格／星座／八卦環文字（最低 Y=0.6 防陷進地板） */}
+      {/* 鳥瞰圖象限／神格／星座／八卦環沿圓弧路徑文字 */}
       {ringLabels.map((lbl) => (
-        <Text
+        <CurvedArcLabel3D
           key={lbl.key}
-          position={[Math.cos(lbl.angle) * lbl.r, labelY, Math.sin(lbl.angle) * lbl.r]}
-          rotation={[-Math.PI / 2, 0, -lbl.angle - Math.PI / 2]}
-          fontSize={lbl.size}
-          color={isLight ? '#1e293b' : '#cbd5e1'}
-          anchorX="center"
-          anchorY="middle"
-          fontWeight={700}
-        >
-          {lbl.text}
-        </Text>
+          text={lbl.text}
+          rIn={lbl.rIn}
+          rOut={lbl.rOut}
+          midAngle={lbl.angle}
+          spanAngle={lbl.spanAngle}
+          y={labelY}
+          color={labelColor}
+          fontFillRatio={lbl.fontFillRatio}
+        />
       ))}
 
       {/* 64 閘門卦象＋鹼基＋數字＋中心塊＋密碼子珠 */}

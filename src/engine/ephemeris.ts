@@ -118,10 +118,12 @@ function buildActivation(
   };
 }
 
-function calcAll15BodiesAt(
+function calcAllBodiesAt(
   swe: SwissEph,
   utcDate: Date,
-  side: ActivationSide
+  side: ActivationSide,
+  lat: number,
+  lng: number
 ): Record<CelestialBodyKey, PlanetaryActivation> {
   const jdUt = dateToJulianDayUt(swe, utcDate);
 
@@ -142,8 +144,15 @@ function calcAll15BodiesAt(
   const neptune = calcBodyLongitudeAndSpeed(swe, jdUt, swe.SE_NEPTUNE);
   const pluto = calcBodyLongitudeAndSpeed(swe, jdUt, swe.SE_PLUTO);
   const chiron = calcBodyLongitudeAndSpeed(swe, jdUt, swe.SE_CHIRON);
-  // 黑月莉莉斯採用平均遠地點 (SE_MEAN_APOG)
+  // 黑月莉莉絲採用平均遠地點 (SE_MEAN_APOG)
   const lilith = calcBodyLongitudeAndSpeed(swe, jdUt, swe.SE_MEAN_APOG);
+
+  // 占星四大尖軸（ASC/DSC/MC/IC；所有主要宮位制下 ASC 與 MC 黃經完全一致）
+  const houses = swe.houses(jdUt, lat, lng, 'P');
+  const ascLon = (((houses?.ascmc?.[0] ?? 0) % 360) + 360) % 360;
+  const dscLon = (ascLon + 180) % 360;
+  const mcLon = (((houses?.ascmc?.[1] ?? 0) % 360) + 360) % 360;
+  const icLon = (mcLon + 180) % 360;
 
   return {
     Sun: buildActivation('Sun', side, sun.longitude, sun.speed),
@@ -161,6 +170,10 @@ function calcAll15BodiesAt(
     Pluto: buildActivation('Pluto', side, pluto.longitude, pluto.speed),
     Chiron: buildActivation('Chiron', side, chiron.longitude, chiron.speed),
     Lilith: buildActivation('Lilith', side, lilith.longitude, lilith.speed),
+    ASC: buildActivation('ASC', side, ascLon, 0),
+    DSC: buildActivation('DSC', side, dscLon, 0),
+    MC: buildActivation('MC', side, mcLon, 0),
+    IC: buildActivation('IC', side, icLon, 0),
   };
 }
 
@@ -169,18 +182,22 @@ export interface Ephemeris30Result {
   designUtcIso: string;
   personality: Record<CelestialBodyKey, PlanetaryActivation>;
   design: Record<CelestialBodyKey, PlanetaryActivation>;
-  /** 扁平 30 筆陣列（意識 15 筆 + 無意識 15 筆） */
+  /** 扁平星體＋尖軸陣列（意識 + 無意識） */
   activations30: PlanetaryActivation[];
 }
 
 /**
- * 透過瑞士星曆表 WASM 計算意識（出生當下）與無意識（太陽退 88°）共 30 筆天體資料。
+ * 透過瑞士星曆表 WASM 計算意識（出生當下）與無意識（太陽退 88°）共 30 筆天體＋四大尖軸資料。
  */
-export async function computeEphemeris30(birthUtc: Date): Promise<Ephemeris30Result> {
+export async function computeEphemeris30(
+  birthUtc: Date,
+  lat = 25.033,
+  lng = 121.5654
+): Promise<Ephemeris30Result> {
   const swe = await getSwissEph();
-  const personality = calcAll15BodiesAt(swe, birthUtc, 'personality');
+  const personality = calcAllBodiesAt(swe, birthUtc, 'personality', lat, lng);
   const designUtc = findDesignUtcDate(swe, birthUtc, personality.Sun.longitudeDeg);
-  const design = calcAll15BodiesAt(swe, designUtc, 'design');
+  const design = calcAllBodiesAt(swe, designUtc, 'design', lat, lng);
 
   const activations30: PlanetaryActivation[] = [
     ...PLANET_ORDER_ALL.map((k) => personality[k]),

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import {
   FixingState,
   getActivePlanetList,
+  isAngleBody,
   PLANET_LABELS_ZH,
   PLANET_SYMBOLS,
   PlanetaryActivation,
@@ -99,15 +100,25 @@ export function ChartResultPanel({
           const item = sideData[body];
           if (!item) return null;
           const fixSym = getFixingSymbol(item.fixingState);
+          const isOverlayOnly =
+            body === 'Lilith' ||
+            isAngleBody(body) ||
+            (!planetToggles.nodes && (body === 'North Node' || body === 'South Node'));
           return (
             <button
               key={`${sideClass}-${body}`}
               type="button"
               className="hd-planet-row"
-              title={`${PLANET_LABELS_ZH[body]}｜Gate ${item.gate}.${item.line}（C${item.color} T${item.tone} B${item.base}）點擊進入走廊`}
+              style={isOverlayOnly ? { opacity: 0.72 } : undefined}
+              title={`${PLANET_LABELS_ZH[body]}｜Gate ${item.gate}.${item.line}（C${item.color} T${item.tone} B${item.base}）${isOverlayOnly ? '｜僅標示星體環與爻線，不參與人體圖' : ''}｜點擊進入走廊`}
               onClick={() => enterCorridorByGate(item.gate, sideClass.includes('design') ? 'in' : 'out')}
             >
-              <span className="hd-planet-sym">{PLANET_SYMBOLS[body]}</span>
+              <span
+                className="hd-planet-sym"
+                style={isAngleBody(body) ? { fontSize: '0.68em', letterSpacing: '-0.03em' } : undefined}
+              >
+                {PLANET_SYMBOLS[body]}
+              </span>
               <span className="hd-planet-val">
                 {item.gate}
                 <span className="hd-planet-line">.{item.line}</span>
@@ -132,7 +143,9 @@ export function ChartResultPanel({
     <aside className="chart-drawer">
       <div className="chart-drawer__top">
         <div>
-          <div className="chart-drawer__name">{chart.name}的人類圖</div>
+          <div className="chart-drawer__name">
+            {chart.name === '當下流日' ? '當下流日' : `${chart.name}的人類圖`}
+          </div>
           <div className="chart-drawer__meta">
             {chart.birthDate} {chart.birthTime} · {chart.locationLabel}
           </div>
@@ -344,6 +357,13 @@ export function ChartResultPanel({
                 onClick={() => togglePlanet('lilith')}
               >
                 莉莉絲
+              </button>
+              <button
+                type="button"
+                className={`hd-seg-btn ${planetToggles.angles ? 'hd-seg-btn--active' : ''}`}
+                onClick={() => togglePlanet('angles')}
+              >
+                四大尖軸
               </button>
             </div>
           </div>

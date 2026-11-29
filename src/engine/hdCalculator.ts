@@ -24,7 +24,11 @@ export type CelestialBodyKey =
   | 'Neptune'
   | 'Pluto'
   | 'Chiron'
-  | 'Lilith';
+  | 'Lilith'
+  | 'ASC'
+  | 'DSC'
+  | 'MC'
+  | 'IC';
 
 export type ActivationSide = 'design' | 'personality';
 export type FixingState = 'Exalted' | 'Detriment' | 'Both' | 'None';
@@ -36,6 +40,7 @@ export interface PlanetToggles {
   nodes: boolean;
   chiron: boolean;
   lilith: boolean;
+  angles: boolean;
 }
 
 export interface PlanetaryActivation {
@@ -100,10 +105,17 @@ export const PLANET_ORDER_CORE: CelestialBodyKey[] = [
   'Pluto',
 ];
 
+export const ANGLE_KEYS: CelestialBodyKey[] = ['ASC', 'DSC', 'MC', 'IC'];
+
+export function isAngleBody(body: CelestialBodyKey): boolean {
+  return body === 'ASC' || body === 'DSC' || body === 'MC' || body === 'IC';
+}
+
 export const PLANET_ORDER_ALL: CelestialBodyKey[] = [
   ...PLANET_ORDER_CORE,
   'Chiron',
   'Lilith',
+  ...ANGLE_KEYS,
 ];
 
 export const PLANET_SYMBOLS: Record<CelestialBodyKey, string> = {
@@ -120,8 +132,12 @@ export const PLANET_SYMBOLS: Record<CelestialBodyKey, string> = {
   Uranus: '♅',
   Neptune: '♆',
   Pluto: '♇',
-  Chiron: 'k',
+  Chiron: '⚷',
   Lilith: '⚸',
+  ASC: 'ASC',
+  DSC: 'DSC',
+  MC: 'MC',
+  IC: 'IC',
 };
 
 export const PLANET_LABELS_ZH: Record<CelestialBodyKey, string> = {
@@ -139,7 +155,11 @@ export const PLANET_LABELS_ZH: Record<CelestialBodyKey, string> = {
   Neptune: '海王星',
   Pluto: '冥王星',
   Chiron: '凱龍星',
-  Lilith: '黑月莉莉斯',
+  Lilith: '黑月莉莉絲',
+  ASC: '上升點 ASC',
+  DSC: '下降點 DSC',
+  MC: '天頂 MC',
+  IC: '天底 IC',
 };
 
 /** 保留過往 2D 跑圖專案的自定義術語對照表 */
@@ -221,13 +241,43 @@ export function computeFixingState(body: CelestialBodyKey, gate: number, line: n
   return 'None';
 }
 
-export function getActivePlanetList(toggles: PlanetToggles): CelestialBodyKey[] {
+/**
+ * 參與「人體圖定義計算」與「曼陀羅放射定義底色」的星體清單：
+ * - 黑月莉莉絲與占星四大尖軸永遠不參與人體圖與放射定義底色計算
+ * - 凱龍星僅於切換顯示時參與
+ * - 南北交點於切換隱藏時不參與人體圖與放射定義底色（比照四大尖軸僅留星體環與爻線填色）
+ */
+export function getBodygraphPlanetList(toggles: PlanetToggles): CelestialBodyKey[] {
   let list: CelestialBodyKey[] = [...PLANET_ORDER_CORE];
   if (!toggles.nodes) {
     list = list.filter((p) => p !== 'North Node' && p !== 'South Node');
   }
   if (toggles.chiron) list.push('Chiron');
+  return list;
+}
+
+/**
+ * 顯示於「曼陀羅星體環與 6 爻填色」的星體清單：
+ * - 四大尖軸因採文字標示，同閘門時排列優先於一般星體（置於清單最前）
+ * - 南北交點即使切換隱藏仍保留於星體環與爻線填色（同四大尖軸規則）
+ */
+export function getMandalaPlanetList(toggles: PlanetToggles): CelestialBodyKey[] {
+  const list: CelestialBodyKey[] = [];
+  if (toggles.angles) list.push(...ANGLE_KEYS);
+  list.push(...PLANET_ORDER_CORE);
+  if (toggles.chiron) list.push('Chiron');
   if (toggles.lilith) list.push('Lilith');
+  return list;
+}
+
+/**
+ * 側欄星體列表顯示清單（依標準順序，四大尖軸與小行星附於尾端）
+ */
+export function getActivePlanetList(toggles: PlanetToggles): CelestialBodyKey[] {
+  const list: CelestialBodyKey[] = [...PLANET_ORDER_CORE];
+  if (toggles.chiron) list.push('Chiron');
+  if (toggles.lilith) list.push('Lilith');
+  if (toggles.angles) list.push(...ANGLE_KEYS);
   return list;
 }
 
@@ -365,9 +415,9 @@ export function analyzeBodygraph(
   design: Record<CelestialBodyKey, PlanetaryActivation>,
   personality: Record<CelestialBodyKey, PlanetaryActivation>,
   viewMode: ViewMode = 1,
-  toggles: PlanetToggles = { nodes: true, chiron: false, lilith: false }
+  toggles: PlanetToggles = { nodes: true, chiron: false, lilith: false, angles: false }
 ): DerivedBodygraphProps {
-  const activePlanets = getActivePlanetList(toggles);
+  const activePlanets = getBodygraphPlanetList(toggles);
   const gateStatus: Record<number, GateActivationStatus> = {};
 
   for (const body of activePlanets) {

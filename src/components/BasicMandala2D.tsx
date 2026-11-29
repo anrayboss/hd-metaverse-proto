@@ -1,9 +1,20 @@
 import { useMemo } from 'react';
 import { MANDALA_GATES, QuadrantId } from '../data/mandalaData';
-import { getActivePlanetList, PLANET_SYMBOLS } from '../engine/hdCalculator';
+import {
+  CelestialBodyKey,
+  getMandalaPlanetList,
+  PLANET_SYMBOLS,
+} from '../engine/hdCalculator';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { useWorldStore } from '../store/useWorldStore';
 import { BodyGraph2DSvg } from './BodyGraph2DSvg';
+
+const ANGLE_SUP_MAP: Partial<Record<CelestialBodyKey, [string, string]>> = {
+  ASC: ['A', 'SC'],
+  DSC: ['D', 'SC'],
+  MC: ['M', 'C'],
+  IC: ['I', 'C'],
+};
 
 // 天蠍與射手交界精準對齊 Gate 14 (52) 與 Gate 34 (53) 交界 (52.5)
 const ZODIAC_RING_3D_ORDER: Array<{ name: string; symbol: string }> = [
@@ -86,16 +97,19 @@ export function BasicMandala2D() {
   };
 
   // 1. 每個 (gate, line) 的定義狀態（給 6 爻小弧塊填色用）
-  // 2. 每個 gate 內的啟動星體清單（嚴格依 PLANET_ORDER_ALL 順序，放射狀由外向內排在星座環與人體圖之間）
+  // 2. 每個 gate 內的啟動星體與四大尖軸清單（尖軸優先於一般星體，放射狀由外向內排在星座環與人體圖之間）
   const { activeLineMap, gatePlanetsMap } = useMemo(() => {
     const lineMap = new Map<string, { d: boolean; p: boolean }>();
-    const byGate = new Map<number, Array<{ sym: string; side: 'd' | 'p'; line: number }>>();
+    const byGate = new Map<
+      number,
+      Array<{ body: CelestialBodyKey; sym: string; side: 'd' | 'p'; line: number }>
+    >();
     if (!chart.design || !chart.personality) {
       return { activeLineMap: lineMap, gatePlanetsMap: byGate };
     }
 
-    const activePlanets = getActivePlanetList(planetToggles);
-    for (const body of activePlanets) {
+    const mandalaPlanets = getMandalaPlanetList(planetToggles);
+    for (const body of mandalaPlanets) {
       const sym = PLANET_SYMBOLS[body];
       if (viewMode === 0 || viewMode === 1) {
         const item = chart.design[body];
@@ -106,7 +120,7 @@ export function BasicMandala2D() {
           lineMap.set(key, cur);
 
           const arr = byGate.get(item.gate) || [];
-          arr.push({ sym, side: 'd', line: item.line });
+          arr.push({ body, sym, side: 'd', line: item.line });
           byGate.set(item.gate, arr);
         }
       }
@@ -119,7 +133,7 @@ export function BasicMandala2D() {
           lineMap.set(key, cur);
 
           const arr = byGate.get(item.gate) || [];
-          arr.push({ sym, side: 'p', line: item.line });
+          arr.push({ body, sym, side: 'p', line: item.line });
           byGate.set(item.gate, arr);
         }
       }
@@ -268,22 +282,43 @@ export function BasicMandala2D() {
         <circle cx={CX} cy={CY} r={R_GATE_INNER} fill="none" stroke={strokeColor} strokeWidth={1.4} />
         <circle cx={CX} cy={CY} r={R_ZODIAC_INNER} fill="none" stroke={strokeColor} strokeWidth={1.4} />
 
-        {/* 7. 啟動星體符號：位於星座環與人體圖之間，依星體列表順序沿放射方向由外向內排列 */}
+        {/* 7. 啟動星體與尖軸符號：位於星座環與人體圖之間，尖軸優先於一般星體沿放射方向由外向內排列 */}
         {MANDALA_GATES.map((gate) => {
           const list = gatePlanetsMap.get(gate.gate);
           if (!list || list.length === 0) return null;
           return list.map((entry, idx) => {
             const [px, py] = polar(R_PLANET_START - idx * R_PLANET_STEP, gate.angleRad);
+            const angleSup = ANGLE_SUP_MAP[entry.body];
+            const fill = entry.side === 'd' ? config.colorDesign : textPrimary;
+            if (angleSup) {
+              return (
+                <text
+                  key={`psym-${gate.gate}-${entry.side}-${entry.body}-${idx}`}
+                  x={px}
+                  y={py}
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  fontSize="13.5"
+                  fontWeight={700}
+                  fill={fill}
+                >
+                  {angleSup[0]}
+                  <tspan fontSize="8.5" dy="-4">
+                    {angleSup[1]}
+                  </tspan>
+                </text>
+              );
+            }
             return (
               <text
-                key={`psym-${gate.gate}-${entry.side}-${idx}`}
+                key={`psym-${gate.gate}-${entry.side}-${entry.body}-${idx}`}
                 x={px}
                 y={py}
                 textAnchor="middle"
                 dominantBaseline="middle"
                 fontSize="17"
                 fontWeight={700}
-                fill={entry.side === 'd' ? config.colorDesign : textPrimary}
+                fill={fill}
               >
                 {entry.sym}
               </text>

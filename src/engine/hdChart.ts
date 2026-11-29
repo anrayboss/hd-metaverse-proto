@@ -86,7 +86,8 @@ function longitudeToSunActivation(longitudeDeg: number): SunActivation {
 export function calculateChart(
   birthDate: string,
   birthTime: string,
-  timezoneOffsetHours = 8
+  timezoneOffsetHours = 8,
+  name = '當下流日'
 ): ChartData {
   const [year, month, day] = birthDate.split('-').map(Number);
   const [hour, minute] = birthTime.split(':').map(Number);
@@ -110,7 +111,7 @@ export function calculateChart(
   );
 
   return {
-    name: '預設示例',
+    name,
     birthDate,
     birthTime,
     locationLabel: DEFAULT_CITY.label,
@@ -140,7 +141,7 @@ export function calculateChart(
 export async function calculateFullChartAsync(
   input: BirthInput,
   viewMode: ViewMode = 1,
-  toggles: PlanetToggles = { nodes: true, chiron: false, lilith: false }
+  toggles: PlanetToggles = { nodes: true, chiron: false, lilith: false, angles: false }
 ): Promise<ChartData> {
   const name = input.name?.trim() || '無名';
   const timezone = input.timezone || DEFAULT_CITY.timezone;
@@ -154,7 +155,7 @@ export async function calculateFullChartAsync(
     timezone
   );
 
-  const ephem = await computeEphemeris30(utcDate);
+  const ephem = await computeEphemeris30(utcDate, lat, lng);
   const derived = analyzeBodygraph(ephem.design, ephem.personality, viewMode, toggles);
 
   const blackSun: SunActivation = {
@@ -240,7 +241,7 @@ export function chartDataToRecordEntry(chart: ChartData): ChartRecordEntry {
 export function recordEntryToChartData(
   record: ChartRecordEntry,
   viewMode: ViewMode = 1,
-  toggles: PlanetToggles = { nodes: true, chiron: false, lilith: false }
+  toggles: PlanetToggles = { nodes: true, chiron: false, lilith: false, angles: false }
 ): ChartData {
   const personality = {} as Record<CelestialBodyKey, PlanetaryActivation>;
   const design = {} as Record<CelestialBodyKey, PlanetaryActivation>;

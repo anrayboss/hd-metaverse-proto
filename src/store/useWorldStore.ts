@@ -18,7 +18,7 @@ import {
   upsertChartRecord,
 } from '../engine/chartRecords';
 import { CenterId, GateInfo, MANDALA_GATES } from '../data/mandalaData';
-import { DEFAULT_CITY } from '../data/cities';
+import { CITY_OPTIONS, DEFAULT_CITY } from '../data/cities';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -169,13 +169,44 @@ const DEFAULT_TOGGLES: PlanetToggles = {
   nodes: true,
   chiron: false,
   lilith: false,
+  angles: false,
 };
 
+function getCurrentTransitInput(): { input: BirthInput; tzOffsetHours: number } {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const birthDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const birthTime = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const tzOffsetHours = -now.getTimezoneOffset() / 60;
+  let browserTz = DEFAULT_CITY.timezone;
+  try {
+    browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_CITY.timezone;
+  } catch {
+    browserTz = DEFAULT_CITY.timezone;
+  }
+  const matchedCity = CITY_OPTIONS.find((c) => c.timezone === browserTz) || DEFAULT_CITY;
+  return {
+    input: {
+      name: '當下流日',
+      birthDate,
+      birthTime,
+      locationLabel: matchedCity.label,
+      timezone: browserTz,
+      lat: matchedCity.lat,
+      lng: matchedCity.lng,
+    },
+    tzOffsetHours,
+  };
+}
+
 const initialRecords = loadChartRecords();
-const initialChart: ChartData =
-  initialRecords.length > 0
-    ? recordEntryToChartData(initialRecords[0], 1, DEFAULT_TOGGLES)
-    : calculateChart('1993-09-06', '01:52', 8);
+const initialTransit = getCurrentTransitInput();
+const initialChart: ChartData = calculateChart(
+  initialTransit.input.birthDate,
+  initialTransit.input.birthTime,
+  initialTransit.tzOffsetHours,
+  '當下流日'
+);
 
 function recomputeDerivedOnChart(
   chart: ChartData,
@@ -197,7 +228,7 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   displayMode: 'universe-3d',
   stage: 'intro',
   chart: initialChart,
-  viewMode: 1,
+  viewMode: 2,
   variableDetailLevel: 3,
   planetToggles: DEFAULT_TOGGLES,
   isCalculatingChart: false,
@@ -300,10 +331,11 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   },
 
   generateFullChart: async (input, saveRecord = true) => {
-    const { viewMode, planetToggles } = get();
+    const targetViewMode: ViewMode = saveRecord ? 1 : get().viewMode;
+    const { planetToggles } = get();
     set({ isCalculatingChart: true, chartError: null });
     try {
-      const fullChart = await calculateFullChartAsync(input, viewMode, planetToggles);
+      const fullChart = await calculateFullChartAsync(input, targetViewMode, planetToggles);
       let nextRecords = get().chartRecords;
       let savedToDisk = false;
 
@@ -316,6 +348,7 @@ export const useWorldStore = create<WorldState>((set, get) => ({
 
       set({
         chart: fullChart,
+        viewMode: targetViewMode,
         activeCorridorIndex: fullChart.redSun.gateInfo.wheelIndex,
         isCalculatingChart: false,
         chartRecords: nextRecords,
@@ -333,12 +366,13 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   },
 
   loadSavedRecord: (recordId) => {
-    const { chartRecords, viewMode, planetToggles } = get();
+    const { chartRecords, planetToggles } = get();
     const found = chartRecords.find((r) => r.id === recordId);
     if (!found) return;
-    const restored = recordEntryToChartData(found, viewMode, planetToggles);
+    const restored = recordEntryToChartData(found, 1, planetToggles);
     set({
       chart: restored,
+      viewMode: 1,
       activeCorridorIndex: restored.redSun.gateInfo.wheelIndex,
       showChartDrawer: true,
     });
@@ -477,22 +511,11 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   setShowReceiptModal: (open) => set({ showReceiptModal: open }),
 }));
 
-// 若一開始沒有歷史紀錄，背景自動以預設出生資料初始化完整瑞士星曆表（不阻塞首屏）
-if (typeof window !== 'undefined' && !initialChart.isFullEphemeris) {
+// 進入系統即自動讀取當下時間，套用瑞士星曆表計算並顯示當下流日（僅意識側）
+if (typeof window !== 'undefined') {
   void useWorldStore
     .getState()
-    .generateFullChart(
-      {
-        name: '預設示例',
-        birthDate: '1993-09-06',
-        birthTime: '01:52',
-        locationLabel: DEFAULT_CITY.label,
-        timezone: DEFAULT_CITY.timezone,
-        lat: DEFAULT_CITY.lat,
-        lng: DEFAULT_CITY.lng,
-      },
-      false
-    )
+    .generateFullChart(initialTransit.input, false)
     .then(() => {
       // 首次背景載入完成不自動彈開抽屜，保留乾淨的入口鳥瞰畫面
       useWorldStore.setState({ showChartDrawer: false });
