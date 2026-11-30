@@ -30,8 +30,8 @@ export type VariableDetailLevel = 0 | 1 | 2 | 3;
 /** 日後製作完整新手導覽（紅太陽進 → 走廊 → 人體圖 → 黑太陽出）時改為 true */
 export const ENABLE_SUN_GUIDE = false;
 
-/** 日後製作完整人體圖九中心室內場域與防穿牆時改為 true（目前先停用室內模式但保留完整程式碼） */
-export const ENABLE_INTERIOR_MODE = false;
+/** TARDIS 外小內大第一人稱室內空間（九中心獨立大空間＋36 條實牆通道隧道） */
+export const ENABLE_INTERIOR_MODE = true;
 
 /** 目前先停用 3D 曼陀羅外環點擊直接進走廊（避免操作鏡頭時誤按）；日後要開改為 true */
 export const ENABLE_MANDALA_RING_CLICK = false;
@@ -81,6 +81,7 @@ export type InteriorSpace =
       type: 'center';
       centerId: CenterId;
       position: [number, number, number];
+      fromChannelId?: string;
     }
   | {
       type: 'channel';
@@ -89,6 +90,7 @@ export type InteriorSpace =
       start: [number, number, number];
       end: [number, number, number];
       progress: number;
+      enterFromEnd?: 'start' | 'end';
     }
   | null;
 
@@ -145,12 +147,17 @@ interface WorldState {
     end: [number, number, number]
   ) => void;
   enterBodyGraphInteriorAuto: (fromGate?: number) => void;
-  enterCenterInterior: (centerId: CenterId, position: [number, number, number]) => void;
+  enterCenterInterior: (
+    centerId: CenterId,
+    position: [number, number, number],
+    fromChannelId?: string
+  ) => void;
   enterChannelInterior: (
     channelId: string,
     name: string,
     start: [number, number, number],
-    end: [number, number, number]
+    end: [number, number, number],
+    enterFromEnd?: 'start' | 'end'
   ) => void;
   setChannelInteriorProgress: (progress: number) => void;
   exitInteriorSpace: () => void;
@@ -474,22 +481,30 @@ export const useWorldStore = create<WorldState>((set, get) => ({
     });
   },
 
-  enterCenterInterior: (centerId, position) => {
+  enterCenterInterior: (centerId, position, fromChannelId) => {
     if (!ENABLE_INTERIOR_MODE) return;
     set({
       stage: 'bodygraph',
-      interiorSpace: { type: 'center', centerId, position },
+      interiorSpace: { type: 'center', centerId, position, fromChannelId },
       // 進入人體圖內部空間後不顯示預覽檢視卡
       selected: null,
       cameraFocusTarget: null,
     });
   },
 
-  enterChannelInterior: (channelId, name, start, end) => {
+  enterChannelInterior: (channelId, name, start, end, enterFromEnd) => {
     if (!ENABLE_INTERIOR_MODE) return;
     set({
       stage: 'bodygraph',
-      interiorSpace: { type: 'channel', channelId, name, start, end, progress: 0.15 },
+      interiorSpace: {
+        type: 'channel',
+        channelId,
+        name,
+        start,
+        end,
+        progress: enterFromEnd === 'end' ? 0.85 : 0.15,
+        enterFromEnd: enterFromEnd ?? 'start',
+      },
       // 進入人體圖內部空間後不顯示預覽檢視卡
       selected: null,
       cameraFocusTarget: null,
@@ -508,7 +523,11 @@ export const useWorldStore = create<WorldState>((set, get) => ({
         : s
     ),
 
-  exitInteriorSpace: () => set({ interiorSpace: null }),
+  exitInteriorSpace: () =>
+    set((s) => ({
+      interiorSpace: null,
+      stage: s.interiorSpace ? 'free-roam' : s.stage,
+    })),
 
   setAvatarConfig: (partial) =>
     set((s) => ({

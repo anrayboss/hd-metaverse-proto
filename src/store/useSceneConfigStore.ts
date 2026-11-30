@@ -73,6 +73,11 @@ export interface SceneConfig {
   // 開放世界地圖預覽線（楚門穹頂＋中央自性廣場＋三大板塊）
   worldMapRadius: number;
   worldMapLineOpacity: number;
+  // TARDIS 外小內大室內空間（第一人稱九中心內室與 36 通道實牆隧道）
+  tardisRoomRadius: number;
+  tardisRoomHeight: number;
+  tardisTunnelRadius: number;
+  tardisTunnelLength: number;
   // 待機電影模式
   idleTimeoutSec: number;
   idleOrbitSpeed: number;
@@ -155,6 +160,10 @@ export const DEFAULT_SCENE_CONFIG: SceneConfig = {
   avatarShadowMaxHeight: rawInitial.avatarShadowMaxHeight ?? 2.0,
   worldMapRadius: rawInitial.worldMapRadius ?? 900,
   worldMapLineOpacity: rawInitial.worldMapLineOpacity ?? 0.75,
+  tardisRoomRadius: rawInitial.tardisRoomRadius ?? 18,
+  tardisRoomHeight: rawInitial.tardisRoomHeight ?? 16,
+  tardisTunnelRadius: rawInitial.tardisTunnelRadius ?? 2.4,
+  tardisTunnelLength: rawInitial.tardisTunnelLength ?? 28,
   gate55ChannelOffsetZ: rawInitial.gate55ChannelOffsetZ ?? 0,
   gate28ChannelOffsetZ: rawInitial.gate28ChannelOffsetZ ?? 0,
   gateDigitOffsets: { ...(rawInitial.gateDigitOffsets ?? {}) },

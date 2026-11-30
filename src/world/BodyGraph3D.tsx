@@ -15,6 +15,7 @@ import { VariableArrow, ViewMode } from '../engine/hdCalculator';
 import { useWorldStore, VariableDetailLevel } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { getMandalaCenterZ } from './WorldMapPreview3D';
+import { bodyGraphCenterBounds } from './bodyGraphBounds';
 
 const BODYGRAPH_GLB_URL = '/models/bodygraph.glb';
 
@@ -1065,6 +1066,34 @@ function SplineAtriumBodyGraph({
   }, [gatePositions, activeGates]);
 
   const mandalaCenterZ = getMandalaCenterZ(config.worldMapRadius);
+
+  // 將九中心的真實世界包圍盒寫入共享表，供 CameraRig 偵測金探子從外部（除地板外任意方向）飛入中心進入 TARDIS 室內
+  useEffect(() => {
+    const scale = config.bodyGraphScale;
+    const baseY = yOffset + 0.12;
+    const box = new THREE.Box3();
+    for (const [cidKey, meshes] of Object.entries(centerMeshes)) {
+      const cid = cidKey as CenterId;
+      if (!meshes || meshes.length === 0) continue;
+      box.makeEmpty();
+      for (const m of meshes) {
+        box.expandByObject(m);
+      }
+      if (box.isEmpty()) continue;
+      const min = new THREE.Vector3(
+        box.min.x * scale,
+        box.min.y * scale + baseY,
+        box.min.z * scale + mandalaCenterZ
+      );
+      const max = new THREE.Vector3(
+        box.max.x * scale,
+        box.max.y * scale + baseY,
+        box.max.z * scale + mandalaCenterZ
+      );
+      const center = min.clone().add(max).multiplyScalar(0.5);
+      bodyGraphCenterBounds[cid] = { centerId: cid, min, max, center };
+    }
+  }, [centerMeshes, config.bodyGraphScale, yOffset, mandalaCenterZ, config.centerWallOutset]);
 
   const toWorldTuple = (v: THREE.Vector3): [number, number, number] => [
     v.x * config.bodyGraphScale,

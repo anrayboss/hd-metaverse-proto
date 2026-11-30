@@ -3,11 +3,13 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
-import { getGateWorldPosition, MANDALA_GATES } from '../data/mandalaData';
+import { CHANNELS, getGateWorldPosition, MANDALA_GATES } from '../data/mandalaData';
 import { ENABLE_INTERIOR_MODE, useWorldStore } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { avatarState } from './avatarState';
+import { bodyGraphCenterBounds, interiorTransitionState } from './bodyGraphBounds';
 import { MANDALA_3D_ANGLE_OFFSET } from './MandalaRing3D';
+import { getCenterChannelPortals } from './TardisInteriorScene';
 import { getMandalaCenterZ } from './WorldMapPreview3D';
 
 type RigMode = 'overview' | 'corridor' | 'interior' | 'free-roam';
@@ -45,6 +47,8 @@ export function CameraRig() {
   const isUserInteracting = useRef(false);
   const smoothCorridorAngle = useRef<number | null>(null);
   const enteredCenterIdRef = useRef<string | null>(null);
+  const portalCooldownUntilRef = useRef(0);
+  const wasInTardisRef = useRef(false);
   const prevModeRef = useRef<RigMode>('overview');
   const prevCorridorDirRef = useRef<'in' | 'out'>('in');
   const prevFreeRoamTickRef = useRef(0);
@@ -343,40 +347,197 @@ export function CameraRig() {
       return;
     }
 
-    // 1. 人體圖內部自由探索（全第三人稱：controls.target 永遠綁定在 avatarState.position）
-    if (currentMode === 'interior' && interiorSpace) {
-      const entryKey =
-        interiorSpace.type === 'free'
-          ? 'free'
-          : interiorSpace.type === 'center'
-            ? `center:${interiorSpace.centerId}`
-            : `channel:${interiorSpace.channelId}`;
+    // 1. TARDIS 1:1 獨立室內空間（第一人稱視角：中心開放進出＋實心防穿地板；通道 360° 實心碰撞管壁＋僅兩端通往中心）
+    const isTardisNow =
+      currentMode === 'interior' &&
+      interiorSpace !== null &&
+      (interiorSpace.type === 'center' || interiorSpace.type === 'channel');
 
-      if (interiorSpace.type !== 'free' && enteredCenterIdRef.current !== entryKey) {
+    if (wasInTardisRef.current && !isTardisNow) {
+      wasInTardisRef.current = false;
+      enteredCenterIdRef.current = null;
+      interiorTransitionState.exitCooldownUntilMs = performance.now() + 1600;
+      const ret = interiorTransitionState.returnWorldPos;
+      avatarState.position.copy(ret);
+      avatarState.velocity.set(0, 0, 0);
+      camera.position.set(ret.x, ret.y + 3.4, ret.z + 7.2);
+      controls.target.copy(avatarState.position);
+      isBirdEyeActiveRef.current = false;
+      freeRoamGlideRef.current = false;
+      controls.update();
+    }
+
+    if (isTardisNow && interiorSpace) {
+      wasInTardisRef.current = true;
+      const entryKey =
+        interiorSpace.type === 'center'
+          ? `center:${interiorSpace.centerId}:${interiorSpace.fromChannelId ?? 'ext'}`
+          : `channel:${interiorSpace.channelId}:${interiorSpace.enterFromEnd ?? 'start'}`;
+
+      if (enteredCenterIdRef.current !== entryKey) {
+        const lookDir = new THREE.Vector3(0, 0, -1);
         if (interiorSpace.type === 'center') {
-          nextAvatarPos.set(...interiorSpace.position);
-          nextAvatarPos.y += 0.35;
-          desiredCamVec.copy(nextAvatarPos).add(new THREE.Vector3(0, 1.35, 3.8));
+          const roomR = config.tardisRoomRadius;
+          const portals = getCenterChannelPortals(interiorSpace.centerId, roomR);
+          const fromPortal = interiorSpace.fromChannelId
+            ? portals.find((p) => p.channel.id === interiorSpace.fromChannelId)
+            : undefined;
+          if (fromPortal) {
+            const inwardR = Math.max(2.5, roomR - 3.6);
+            nextAvatarPos.set(
+              Math.cos(fromPortal.angle) * inwardR,
+              2.2,
+              Math.sin(fromPortal.angle) * inwardR
+            );
+            lookDir.set(-nextAvatarPos.x, 0, -nextAvatarPos.z).normalize();
+          } else {
+            nextAvatarPos.set(0, 2.2, Math.min(4.8, roomR * 0.28));
+            lookDir.set(0, 0, -1);
+          }
+          // 更新離場時回到室外人體圖對應中心上方的世界座標
+          const b = bodyGraphCenterBounds[interiorSpace.centerId];
+          if (b) {
+            interiorTransitionState.returnWorldPos.set(
+              b.center.x,
+              Math.max(b.max.y + 2.8, config.floorY + 4.5),
+              b.center.z + 2.8
+            );
+          }
         } else {
-          channelStartVec.set(...interiorSpace.start);
-          channelEndVec.set(...interiorSpace.end);
-          nextAvatarPos.lerpVectors(channelStartVec, channelEndVec, 0.14);
-          desiredCamVec.copy(nextAvatarPos).add(new THREE.Vector3(0, 1.35, 3.8));
+          const halfLen = config.tardisTunnelLength * 0.5;
+          const tunnelR = config.tardisTunnelRadius;
+          if (interiorSpace.enterFromEnd === 'end') {
+            nextAvatarPos.set(0, tunnelR, halfLen - 2.6);
+            lookDir.set(0, 0, -1);
+          } else {
+            nextAvatarPos.set(0, tunnelR, -halfLen + 2.6);
+            lookDir.set(0, 0, 1);
+          }
         }
-        const lerpAlpha = 1 - Math.exp(-delta * 6.0);
-        avatarState.position.lerp(nextAvatarPos, lerpAlpha);
+
+        avatarState.position.copy(nextAvatarPos);
         avatarState.velocity.set(0, 0, 0);
-        camera.position.lerp(desiredCamVec, lerpAlpha);
-        controls.target.lerp(avatarState.position, lerpAlpha);
-        if (avatarState.position.distanceTo(nextAvatarPos) < 0.08) {
-          enteredCenterIdRef.current = entryKey;
-        }
-        if (camera.position.y < minCamY) camera.position.y = minCamY;
+        camera.position.copy(nextAvatarPos);
+        controls.target.copy(nextAvatarPos).addScaledVector(lookDir, 0.25);
         controls.update();
+        enteredCenterIdRef.current = entryKey;
+        portalCooldownUntilRef.current = performance.now() + 900;
         prevModeRef.current = currentMode;
         return;
       }
 
+      const keys = keysPressed.current;
+      const speed =
+        (keys['ShiftLeft'] || keys['ShiftRight']
+          ? config.interiorSprintSpeed
+          : config.interiorFlySpeed) * delta;
+      moveDelta.set(0, 0, 0);
+      getCameraPlanarBasis(camera, forward, right);
+
+      if (keys['KeyW'] || keys['ArrowUp']) moveDelta.addScaledVector(forward, speed);
+      if (keys['KeyS'] || keys['ArrowDown']) moveDelta.addScaledVector(forward, -speed);
+      if (keys['KeyD'] || keys['ArrowRight']) moveDelta.addScaledVector(right, speed);
+      if (keys['KeyA'] || keys['ArrowLeft']) moveDelta.addScaledVector(right, -speed);
+
+      const verticalDelta = ((keys['KeyE'] ? 1 : 0) - (keys['KeyQ'] ? 1 : 0)) * speed;
+
+      nextAvatarPos.copy(avatarState.position).add(moveDelta);
+      nextAvatarPos.y += verticalDelta;
+
+      const nowMs = performance.now();
+
+      if (interiorSpace.type === 'center') {
+        const roomR = config.tardisRoomRadius;
+        const roomH = config.tardisRoomHeight;
+
+        // 1) 實心地板碰撞：禁止從地板穿出
+        if (nextAvatarPos.y < 1.25) {
+          nextAvatarPos.y = 1.25;
+        }
+
+        // 2) 走入四周任一通道傳送門 → 進入該通道 1:1 獨立管壁空間
+        if (nowMs > portalCooldownUntilRef.current) {
+          const portals = getCenterChannelPortals(interiorSpace.centerId, roomR);
+          for (const p of portals) {
+            const distToPortal = Math.hypot(nextAvatarPos.x - p.x, nextAvatarPos.z - p.z);
+            if (distToPortal < 2.15 && nextAvatarPos.y < 4.8) {
+              useWorldStore
+                .getState()
+                .enterChannelInterior(
+                  p.channel.id,
+                  p.channel.name,
+                  [0, 0, 0],
+                  [0, 0, 0],
+                  p.enterFromEnd
+                );
+              prevModeRef.current = currentMode;
+              return;
+            }
+          }
+        }
+
+        // 3) 除地板外其餘方向（上方或四周開放邊界）皆可自由飛出回到室外人體圖
+        const horizR = Math.hypot(nextAvatarPos.x, nextAvatarPos.z);
+        if (nextAvatarPos.y > roomH || horizR > roomR + 2.5) {
+          interiorTransitionState.exitCooldownUntilMs = nowMs + 1600;
+          useWorldStore.getState().exitInteriorSpace();
+          prevModeRef.current = currentMode;
+          return;
+        }
+      } else {
+        // 通道：360° 實心圓柱管壁碰撞（撞牆後沿管壁平滑滑動，無法穿出）
+        const tunnelR = config.tardisTunnelRadius;
+        const halfLen = config.tardisTunnelLength * 0.5;
+        const maxR = Math.max(0.35, tunnelR - 0.48);
+        const dy = nextAvatarPos.y - tunnelR;
+        const radial = Math.hypot(nextAvatarPos.x, dy);
+        if (radial > maxR) {
+          const clampScale = maxR / radial;
+          nextAvatarPos.x *= clampScale;
+          nextAvatarPos.y = tunnelR + dy * clampScale;
+        }
+
+        // 僅兩端出口連接對應中心
+        const ch = CHANNELS.find((c) => c.id === interiorSpace.channelId);
+        if (nowMs > portalCooldownUntilRef.current && ch) {
+          if (nextAvatarPos.z <= -halfLen + 0.95) {
+            const targetCenter = ch.centers[0];
+            useWorldStore.getState().enterCenterInterior(targetCenter, [0, 0, 0], ch.id);
+            prevModeRef.current = currentMode;
+            return;
+          }
+          if (nextAvatarPos.z >= halfLen - 0.95) {
+            const targetCenter = ch.centers[1];
+            useWorldStore.getState().enterCenterInterior(targetCenter, [0, 0, 0], ch.id);
+            prevModeRef.current = currentMode;
+            return;
+          }
+        }
+        // 冷卻期間避免穿出端點封口
+        nextAvatarPos.z = THREE.MathUtils.clamp(nextAvatarPos.z, -halfLen + 0.45, halfLen - 0.45);
+      }
+
+      deltaAvatar.subVectors(nextAvatarPos, avatarState.position);
+      if (deltaAvatar.lengthSq() > 1e-8) {
+        avatarState.position.copy(nextAvatarPos);
+        camera.position.add(deltaAvatar);
+        controls.target.add(deltaAvatar);
+        avatarState.velocity.copy(deltaAvatar).divideScalar(Math.max(delta, 0.001));
+        avatarState.heading = Math.atan2(deltaAvatar.x, deltaAvatar.z);
+      } else {
+        avatarState.velocity.multiplyScalar(0.8);
+      }
+
+      controls.update();
+      // 保持化身位置與第一人稱鏡頭同步
+      avatarState.position.copy(camera.position);
+      prevModeRef.current = currentMode;
+      return;
+    }
+
+    // 1.5 舊版自由人體圖內部模式（保留相容）
+    if (currentMode === 'interior' && interiorSpace) {
+      const entryKey = 'free';
       enteredCenterIdRef.current = entryKey;
 
       const keys = keysPressed.current;
@@ -419,34 +580,6 @@ export function CameraRig() {
         controls.target.y = THREE.MathUtils.lerp(controls.target.y, avatarState.position.y, xzAlpha);
       }
       if (camera.position.y < minCamY) camera.position.y = minCamY;
-
-      // GTA 式自動走出偵測（改判化身座標，避免拉遠鏡頭誤觸退出）
-      const avatarR = Math.hypot(avatarState.position.x, avatarState.position.z);
-      const avatarY = avatarState.position.y;
-
-      if (avatarR > 23.4 && avatarY < 5.2) {
-        const avatarAngle = Math.atan2(avatarState.position.z, avatarState.position.x);
-        let nearestGate = MANDALA_GATES[0];
-        let bestDiff = Infinity;
-        for (const g of MANDALA_GATES) {
-          let d = Math.abs(g.angleRad - avatarAngle);
-          if (d > Math.PI) d = Math.PI * 2 - d;
-          if (d < bestDiff) {
-            bestDiff = d;
-            nearestGate = g;
-          }
-        }
-        useWorldStore.getState().enterCorridorByGate(nearestGate.gate, 'out', 24.8);
-        prevModeRef.current = currentMode;
-        return;
-      }
-
-      if (avatarY > 6.2) {
-        useWorldStore.getState().exitInteriorSpace();
-        useWorldStore.setState({ stage: 'free-roam' });
-        prevModeRef.current = currentMode;
-        return;
-      }
 
       controls.update();
       prevModeRef.current = currentMode;
@@ -755,15 +888,36 @@ export function CameraRig() {
     }
     if (camera.position.y < minCamY) camera.position.y = minCamY;
 
-    // GTA 式自動進入偵測（改判相對於曼陀羅中心之化身座標；鳥瞰與重置飛往期間不觸發）
+    // 室外 → 九中心 TARDIS 室內自動進入偵測（金探子從地板以外任意方向飛入中心包圍盒即切入第一人稱 1:1 室內）
     if (!freeRoamGlideRef.current && !isBirdEyeActiveRef.current) {
       const freeR = Math.hypot(avatarState.position.x, avatarState.position.z - mandalaCenterZ);
       const freeY = avatarState.position.y;
-      if (ENABLE_INTERIOR_MODE && freeR < 21.5 && freeY < 4.8 && freeY > -1.0) {
-        prevFreeRRef.current = freeR;
-        useWorldStore.getState().enterBodyGraphInteriorAuto();
-        prevModeRef.current = currentMode;
-        return;
+      if (
+        ENABLE_INTERIOR_MODE &&
+        performance.now() > interiorTransitionState.exitCooldownUntilMs &&
+        freeR < 25
+      ) {
+        for (const b of Object.values(bodyGraphCenterBounds)) {
+          if (
+            avatarState.position.x >= b.min.x - 0.35 &&
+            avatarState.position.x <= b.max.x + 0.35 &&
+            avatarState.position.z >= b.min.z - 0.35 &&
+            avatarState.position.z <= b.max.z + 0.35 &&
+            freeY >= Math.max(config.floorY + 0.1, b.min.y - 0.1) &&
+            freeY <= b.max.y + 0.45
+          ) {
+            interiorTransitionState.returnWorldPos.set(
+              b.center.x,
+              Math.max(b.max.y + 2.8, config.floorY + 4.5),
+              b.center.z + 2.8
+            );
+            useWorldStore
+              .getState()
+              .enterCenterInterior(b.centerId, [b.center.x, b.center.y, b.center.z]);
+            prevModeRef.current = currentMode;
+            return;
+          }
+        }
       }
 
       // 從曼陀羅外側向內穿透卦象（R = 88）無縫走進對應 1/64 閘門走廊
@@ -805,6 +959,8 @@ export function CameraRig() {
   });
 
   const inInterior = interiorSpace !== null;
+  const isTardisInterior =
+    interiorSpace?.type === 'center' || interiorSpace?.type === 'channel';
 
   return (
     <OrbitControls
@@ -813,19 +969,22 @@ export function CameraRig() {
       enableDamping
       dampingFactor={0.07}
       enableRotate={!editGateDigits}
-      enablePan={editGateDigits || stage === 'free-roam' || inInterior}
+      enablePan={isTardisInterior ? false : editGateDigits || stage === 'free-roam' || inInterior}
       enableZoom={
-        editGateDigits ||
-        stage === 'free-roam' ||
-        stage === 'bodygraph' ||
-        stage === 'intro' ||
-        stage === 'corridor' ||
-        stage === 'black-sun' ||
-        inInterior
+        isTardisInterior
+          ? false
+          : editGateDigits ||
+            stage === 'free-roam' ||
+            stage === 'bodygraph' ||
+            stage === 'intro' ||
+            stage === 'corridor' ||
+            stage === 'black-sun' ||
+            inInterior
       }
-      minDistance={1.5}
-      maxDistance={2400}
-      maxPolarAngle={Math.PI / 2}
+      minDistance={isTardisInterior ? 0.22 : 1.5}
+      maxDistance={isTardisInterior ? 0.28 : 2400}
+      minPolarAngle={isTardisInterior ? 0.1 : 0}
+      maxPolarAngle={isTardisInterior ? Math.PI - 0.1 : Math.PI / 2}
       onStart={() => {
         isUserInteracting.current = true;
       }}
