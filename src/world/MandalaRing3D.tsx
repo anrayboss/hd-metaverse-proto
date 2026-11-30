@@ -112,10 +112,9 @@ function CurvedArcLabel3D({
     const arcLen = Math.max(1, rMid * spanAngle);
     const segments = Math.max(12, Math.min(48, Math.round((spanAngle / (Math.PI * 2)) * 128)));
 
-    // 下半圓（sin(midAngle) > 0.08，3 點鐘～9 點鐘下方）反轉方向讓文字保持正向易讀
-    const isBottomHalf = Math.sin(midAngle) > 0.08;
-    const aStart = isBottomHalf ? midAngle + spanAngle / 2 : midAngle - spanAngle / 2;
-    const aEnd = isBottomHalf ? midAngle - spanAngle / 2 : midAngle + spanAngle / 2;
+    // 全圈統一朝向人體圖正中心擺放（文字底部在內圈 rIn、頂部在外圈 rOut，由中心向外順時針閱讀）
+    const aStart = midAngle - spanAngle / 2;
+    const aEnd = midAngle + spanAngle / 2;
 
     const positions: number[] = [];
     const uvs: number[] = [];
@@ -127,14 +126,11 @@ function CurvedArcLabel3D({
       const cos = Math.cos(a);
       const sin = Math.sin(a);
 
-      // v=0 為文字底部、v=1 為文字頂部
-      const rBottom = isBottomHalf ? rOut : rIn;
-      const rTop = isBottomHalf ? rIn : rOut;
-
-      positions.push(cos * rBottom, 0, sin * rBottom);
+      // v=0 為文字底部（朝向圓心 rIn）、v=1 為文字頂部（朝向外側 rOut）
+      positions.push(cos * rIn, 0, sin * rIn);
       uvs.push(u, 0);
 
-      positions.push(cos * rTop, 0, sin * rTop);
+      positions.push(cos * rOut, 0, sin * rOut);
       uvs.push(u, 1);
     }
 
@@ -620,6 +616,75 @@ function getSingleDnaBaseTexture(ch: string): THREE.CanvasTexture {
   return tex;
 }
 
+const FACE_CAM_WORLD_POS = new THREE.Vector3();
+
+/**
+ * 計算物件水平面向鏡頭實際位置的 Y/Z 軸旋轉角（無論鏡頭旋轉或平移 WASD 皆即時跟隨面向鏡頭）
+ */
+function getFaceCameraHorizontalYaw(obj: THREE.Object3D, camera: THREE.Camera): number {
+  obj.getWorldPosition(FACE_CAM_WORLD_POS);
+  const dx = camera.position.x - FACE_CAM_WORLD_POS.x;
+  const dz = camera.position.z - FACE_CAM_WORLD_POS.z;
+  if (dx * dx + dz * dz > 0.25) {
+    return Math.atan2(dx, dz);
+  }
+  return getCameraHorizontalTextZRot(camera);
+}
+
+/**
+ * 單顆星體或尖軸符號（水平貼地、無論鏡頭旋轉或平移皆即時面向鏡頭）
+ */
+function CameraFacingPlanetGlyph({
+  body,
+  sym,
+  position,
+  color,
+  size,
+}: {
+  body: PlanetKey;
+  sym: string;
+  position: [number, number, number];
+  color: string;
+  size: number;
+}) {
+  const grpRef = useRef<THREE.Group>(null);
+  const tex = useMemo(
+    () => (body === 'Earth' ? null : getPlanetGlyphTexture(body, sym, color)),
+    [body, sym, color]
+  );
+
+  useFrame(({ camera }) => {
+    const grp = grpRef.current;
+    if (!grp) return;
+    grp.rotation.y = getFaceCameraHorizontalYaw(grp, camera);
+  });
+
+  if (body === 'Earth') {
+    return (
+      <group ref={grpRef} position={position}>
+        <VectorEarthSymbol position={[0, 0, 0]} color={color} radius={size * (0.62 / 2.1)} />
+      </group>
+    );
+  }
+
+  const planeSize = isAngleBody(body) ? size * 1.07 : size;
+  return (
+    <group ref={grpRef} position={position}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={5}>
+        <planeGeometry args={[planeSize, planeSize]} />
+        <meshBasicMaterial
+          map={tex!}
+          transparent
+          alphaTest={0.02}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+          toneMapped={false}
+        />
+      </mesh>
+    </group>
+  );
+}
+
 function getCameraHorizontalTextZRot(camera: THREE.Camera): number {
   camera.getWorldDirection(CENTER_LABEL_CAM_FWD);
   CENTER_LABEL_CAM_FWD.y = 0;
@@ -690,8 +755,8 @@ function CenterMiniMarker({
   useFrame(({ camera }) => {
     const grp = markerGroupRef.current;
     if (grp) {
-      // 外環立體中心水平跟隨鏡頭方位角旋轉（含正上方 90° 俯視）
-      grp.rotation.y = getCameraHorizontalTextZRot(camera);
+      // 外環立體中心水平面向鏡頭實際位置（旋轉與平移皆即時跟隨）
+      grp.rotation.y = getFaceCameraHorizontalYaw(grp, camera);
     }
 
     // 僅於金探子飛行高度 < topGateShowMaxY 時顯示上蓋當前閘門數字
@@ -850,7 +915,11 @@ function GateHexagram({
       portalRingRef.current.rotation.z = state.clock.elapsedTime * (isRedSun ? 0.65 : -0.65);
     }
     if (ringNumGroupRef.current) {
-      ringNumGroupRef.current.rotation.set(-Math.PI / 2, 0, getCameraHorizontalTextZRot(state.camera));
+      ringNumGroupRef.current.rotation.set(
+        -Math.PI / 2,
+        0,
+        getFaceCameraHorizontalYaw(ringNumGroupRef.current, state.camera)
+      );
     }
   });
 
@@ -1575,39 +1644,17 @@ export function MandalaRing3D() {
         </mesh>
       )}
 
-      {/* 向量層 5：3D 啟動星體與四大尖軸符號（地球採純向量無縫十字圓環；其餘與尖軸採高解析快取字形確保 ⚷/⚸/Aˢᶜ 完整顯示） */}
-      {vectorFloor.planetItems.map((item) => {
-        if (item.body === 'Earth') {
-          return (
-            <VectorEarthSymbol
-              key={item.key}
-              position={[item.x, config.floorY + 0.044, item.z]}
-              color={item.color}
-              radius={item.size * (0.62 / 2.1)}
-            />
-          );
-        }
-        const tex = getPlanetGlyphTexture(item.body, item.sym, item.color);
-        const planeSize = isAngleBody(item.body) ? item.size * 1.07 : item.size;
-        return (
-          <mesh
-            key={item.key}
-            position={[item.x, config.floorY + 0.044, item.z]}
-            rotation={[-Math.PI / 2, 0, 0]}
-            renderOrder={5}
-          >
-            <planeGeometry args={[planeSize, planeSize]} />
-            <meshBasicMaterial
-              map={tex}
-              transparent
-              alphaTest={0.02}
-              depthWrite={false}
-              side={THREE.DoubleSide}
-              toneMapped={false}
-            />
-          </mesh>
-        );
-      })}
+      {/* 向量層 5：3D 啟動星體與四大尖軸符號（無論旋轉或平移皆即時面向鏡頭） */}
+      {vectorFloor.planetItems.map((item) => (
+        <CameraFacingPlanetGlyph
+          key={item.key}
+          body={item.body}
+          sym={item.sym}
+          position={[item.x, config.floorY + 0.044, item.z]}
+          color={item.color}
+          size={item.size}
+        />
+      ))}
 
       {/* 鳥瞰圖象限／神格／星座／八卦環沿圓弧路徑文字 */}
       {ringLabels.map((lbl) => (
