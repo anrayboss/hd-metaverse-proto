@@ -24,8 +24,8 @@ import { avatarState } from './avatarState';
 
 type PlanetKey = CelestialBodyKey;
 
-/** 3D 曼陀羅旋轉 180°，使 Gate 10 / 11 對齊 Z 軸正方向（+Z，Z > 0） */
-export const MANDALA_3D_ANGLE_OFFSET = Math.PI;
+/** 3D 曼陀羅角度偏移：0 使 Gate 10 / 11 對齊 -Z（朝向地圖正中央世界樹方向） */
+export const MANDALA_3D_ANGLE_OFFSET = 0;
 
 const ANGLE_SUPERSCRIPT_PARTS: Partial<Record<CelestialBodyKey, [string, string]>> = {
   ASC: ['A', 'SC'],
