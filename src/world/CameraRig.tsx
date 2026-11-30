@@ -7,6 +7,8 @@ import { getGateWorldPosition, MANDALA_GATES } from '../data/mandalaData';
 import { ENABLE_INTERIOR_MODE, useWorldStore } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { avatarState } from './avatarState';
+import { MANDALA_3D_ANGLE_OFFSET } from './MandalaRing3D';
+import { getMandalaCenterZ } from './WorldMapPreview3D';
 
 type RigMode = 'overview' | 'corridor' | 'interior' | 'free-roam';
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
@@ -93,6 +95,19 @@ export function CameraRig() {
   const config = useSceneConfigStore((s) => s.config);
   const editGateDigits = useSceneConfigStore((s) => s.editGateDigits);
   const isDraggingGateDigit = useSceneConfigStore((s) => s.isDraggingGateDigit);
+  const mandalaCenterZ = getMandalaCenterZ(config.worldMapRadius);
+
+  // 首次掛載時將金探子定位至曼陀羅中庭上空 14m
+  const didInitAvatarPosRef = useRef(false);
+  useEffect(() => {
+    if (!didInitAvatarPosRef.current) {
+      didInitAvatarPosRef.current = true;
+      avatarState.position.set(0, 14, mandalaCenterZ);
+      savedFlightRef.current.avatarPos.set(0, 14, mandalaCenterZ);
+      savedFlightRef.current.camPos.set(0, 26, mandalaCenterZ + 28);
+      savedFlightRef.current.camTarget.set(0, 14, mandalaCenterZ);
+    }
+  }, [mandalaCenterZ]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -179,24 +194,24 @@ export function CameraRig() {
     switch (stage) {
       case 'intro':
         return {
-          desiredPos: new THREE.Vector3(0, config.birdEyeHeight, 0.1),
-          desiredTarget: new THREE.Vector3(0, 0, 0),
+          desiredPos: new THREE.Vector3(0, config.birdEyeHeight, mandalaCenterZ + 0.1),
+          desiredTarget: new THREE.Vector3(0, 0, mandalaCenterZ),
         };
       case 'red-sun':
         return {
-          desiredPos: redDir.clone().multiplyScalar(102).add(new THREE.Vector3(0, 8.5, 0)),
-          desiredTarget: redDir.clone().multiplyScalar(82).add(new THREE.Vector3(0, 2, 0)),
+          desiredPos: redDir.clone().multiplyScalar(102).add(new THREE.Vector3(0, 8.5, mandalaCenterZ)),
+          desiredTarget: redDir.clone().multiplyScalar(82).add(new THREE.Vector3(0, 2, mandalaCenterZ)),
         };
       case 'bodygraph':
         return {
-          desiredPos: new THREE.Vector3(0, config.bodyGraphCamY, config.bodyGraphCamZ),
-          desiredTarget: new THREE.Vector3(0, 0.35, 0),
+          desiredPos: new THREE.Vector3(0, config.bodyGraphCamY, mandalaCenterZ + config.bodyGraphCamZ),
+          desiredTarget: new THREE.Vector3(0, 0.35, mandalaCenterZ),
         };
       case 'free-roam':
       default:
         return {
-          desiredPos: new THREE.Vector3(0, config.birdEyeHeight, 0.1),
-          desiredTarget: new THREE.Vector3(0, 0, 0),
+          desiredPos: new THREE.Vector3(0, config.birdEyeHeight, mandalaCenterZ + 0.1),
+          desiredTarget: new THREE.Vector3(0, 0, mandalaCenterZ),
         };
     }
   }, [
@@ -206,6 +221,7 @@ export function CameraRig() {
     config.birdEyeHeight,
     config.bodyGraphCamY,
     config.bodyGraphCamZ,
+    mandalaCenterZ,
   ]);
 
   const forward = useMemo(() => new THREE.Vector3(), []);
@@ -238,9 +254,9 @@ export function CameraRig() {
     if (isIdleCinematic) {
       const orbit = idleOrbitRef.current;
       if (!orbit.active) {
-        // 若停在 overview 尚未將金探子定位到畫面中心，先置於中庭上空 14m
+        // 若停在 overview 尚未將金探子定位到畫面中心，先置於曼陀羅中庭上空 14m
         if (currentMode === 'overview') {
-          avatarState.position.set(0, 14, 0);
+          avatarState.position.set(0, 14, mandalaCenterZ);
         }
         const offset = desiredCamVec.subVectors(camera.position, avatarState.position);
         const currentDist = offset.length();
@@ -436,7 +452,7 @@ export function CameraRig() {
 
     // 2. 1/64 曼陀羅閘門走廊（第三人稱：鏡頭跟在微中子後方並可 360° 繞轉觀察）
     if (currentMode === 'corridor') {
-      const targetAngle = MANDALA_GATES[activeCorridorIndex].angleRad;
+      const targetAngle = MANDALA_GATES[activeCorridorIndex].angleRad + MANDALA_3D_ANGLE_OFFSET;
       const corridorY = Math.max(1.1, config.corridorCameraY - 0.9);
 
       if (modeChanged || smoothCorridorAngle.current === null) {
@@ -444,7 +460,7 @@ export function CameraRig() {
         avatarState.position.set(
           Math.cos(targetAngle) * corridorRadius,
           corridorY,
-          Math.sin(targetAngle) * corridorRadius
+          mandalaCenterZ + Math.sin(targetAngle) * corridorRadius
         );
         corridorGlideRef.current = true;
       } else {
@@ -472,12 +488,12 @@ export function CameraRig() {
       if (ENABLE_INTERIOR_MODE && nextR <= 23.2 && corridorDirection === 'in') {
         const entryR = 20.6;
         const entryY = Math.max(0.9, config.bodyGraphFlatY + 1.15);
-        avatarState.position.set(Math.cos(a) * entryR, entryY, Math.sin(a) * entryR);
+        avatarState.position.set(Math.cos(a) * entryR, entryY, mandalaCenterZ + Math.sin(a) * entryR);
         controls.target.copy(avatarState.position);
         camera.position.set(
           Math.cos(a) * (entryR + 4.4),
           entryY + 1.4,
-          Math.sin(a) * (entryR + 4.4)
+          mandalaCenterZ + Math.sin(a) * (entryR + 4.4)
         );
         controls.update();
         useWorldStore
@@ -490,12 +506,12 @@ export function CameraRig() {
       // 走廊外口穿透卦象無縫走出曼陀羅（R >= 89.5 且朝外時進入自由探索）
       if (nextR >= 89.5 && corridorDirection === 'out') {
         const exitR = 91.5;
-        avatarState.position.set(Math.cos(a) * exitR, corridorY, Math.sin(a) * exitR);
+        avatarState.position.set(Math.cos(a) * exitR, corridorY, mandalaCenterZ + Math.sin(a) * exitR);
         controls.target.copy(avatarState.position);
         camera.position.set(
           Math.cos(a) * (exitR - 6.8),
           corridorY + 1.9,
-          Math.sin(a) * (exitR - 6.8)
+          mandalaCenterZ + Math.sin(a) * (exitR - 6.8)
         );
         controls.update();
         prevFreeRRef.current = exitR;
@@ -508,7 +524,7 @@ export function CameraRig() {
         useWorldStore.getState().setCorridorRadius(nextR);
       }
 
-      nextAvatarPos.set(Math.cos(a) * nextR, corridorY, Math.sin(a) * nextR);
+      nextAvatarPos.set(Math.cos(a) * nextR, corridorY, mandalaCenterZ + Math.sin(a) * nextR);
       deltaAvatar.subVectors(nextAvatarPos, avatarState.position);
 
       avatarState.position.copy(nextAvatarPos);
@@ -522,7 +538,7 @@ export function CameraRig() {
       if (corridorGlideRef.current) {
         // 剛進入走廊或按 R 反轉視角時，平滑滑行至化身斜後方（過肩視角）
         const backR = nextR - forwardSign * 6.8;
-        desiredCamVec.set(Math.cos(a) * backR, corridorY + 1.9, Math.sin(a) * backR);
+        desiredCamVec.set(Math.cos(a) * backR, corridorY + 1.9, mandalaCenterZ + Math.sin(a) * backR);
         const lerpAlpha = 1 - Math.exp(-delta * 6.5);
         camera.position.lerp(desiredCamVec, lerpAlpha);
         controls.target.lerp(avatarState.position, lerpAlpha);
@@ -574,12 +590,12 @@ export function CameraRig() {
         avatarState.position.copy(savedFlightRef.current.avatarPos);
         avatarState.heading = savedFlightRef.current.avatarHeading;
       } else {
-        // 首次尚未操作過金探子時，於中庭上空 14m 起飛並設定平滑飛入目標鏡頭
-        avatarState.position.set(0, 14, 0);
-        savedFlightRef.current.avatarPos.set(0, 14, 0);
+        // 首次尚未操作過金探子時，於曼陀羅中庭上空 14m 起飛並設定平滑飛入目標鏡頭
+        avatarState.position.set(0, 14, mandalaCenterZ);
+        savedFlightRef.current.avatarPos.set(0, 14, mandalaCenterZ);
         savedFlightRef.current.avatarHeading = 0;
-        savedFlightRef.current.camPos.set(0, 26, 28);
-        savedFlightRef.current.camTarget.set(0, 14, 0);
+        savedFlightRef.current.camPos.set(0, 26, mandalaCenterZ + 28);
+        savedFlightRef.current.camTarget.set(0, 14, mandalaCenterZ);
         savedFlightRef.current.hasSaved = true;
       }
       // 啟動鏡頭平滑過場飛回上次停留的鏡頭與金探子視角（不直接硬切）
@@ -734,9 +750,9 @@ export function CameraRig() {
     }
     if (camera.position.y < minCamY) camera.position.y = minCamY;
 
-    // GTA 式自動進入偵測（改判化身座標；鳥瞰與重置飛往期間不觸發）
+    // GTA 式自動進入偵測（改判相對於曼陀羅中心之化身座標；鳥瞰與重置飛往期間不觸發）
     if (!freeRoamGlideRef.current && !isBirdEyeActiveRef.current) {
-      const freeR = Math.hypot(avatarState.position.x, avatarState.position.z);
+      const freeR = Math.hypot(avatarState.position.x, avatarState.position.z - mandalaCenterZ);
       const freeY = avatarState.position.y;
       if (ENABLE_INTERIOR_MODE && freeR < 21.5 && freeY < 4.8 && freeY > -1.0) {
         prevFreeRRef.current = freeR;
@@ -754,11 +770,15 @@ export function CameraRig() {
         freeY >= minAvatarY &&
         freeY < 6.5
       ) {
-        const avatarAngle = Math.atan2(avatarState.position.z, avatarState.position.x);
+        const avatarAngle = Math.atan2(
+          avatarState.position.z - mandalaCenterZ,
+          avatarState.position.x
+        );
         let nearestGate = MANDALA_GATES[0];
         let bestDiff = Infinity;
         for (const g of MANDALA_GATES) {
-          let d = Math.abs(g.angleRad - avatarAngle);
+          let d = Math.abs(g.angleRad + MANDALA_3D_ANGLE_OFFSET - avatarAngle);
+          while (d > Math.PI * 2) d -= Math.PI * 2;
           if (d > Math.PI) d = Math.PI * 2 - d;
           if (d < bestDiff) {
             bestDiff = d;
@@ -799,7 +819,7 @@ export function CameraRig() {
         inInterior
       }
       minDistance={1.5}
-      maxDistance={360}
+      maxDistance={2400}
       maxPolarAngle={Math.PI / 2}
       onStart={() => {
         isUserInteracting.current = true;

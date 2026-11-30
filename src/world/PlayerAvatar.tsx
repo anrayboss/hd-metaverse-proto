@@ -1,8 +1,29 @@
-import { useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useWorldStore } from '../store/useWorldStore';
+import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { avatarState } from './avatarState';
+
+function createSoftShadowTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, 'rgba(15, 23, 42, 0.72)');
+    grad.addColorStop(0.55, 'rgba(15, 23, 42, 0.34)');
+    grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 /**
  * 第三人稱玩家化身：金探子（Golden Snitch）造型
@@ -13,11 +34,18 @@ export function PlayerAvatar() {
   const leftWingRef = useRef<THREE.Group>(null);
   const rightWingRef = useRef<THREE.Group>(null);
   const haloRef = useRef<THREE.Mesh>(null);
+  const shadowMeshRef = useRef<THREE.Mesh>(null);
+  const shadowMatRef = useRef<THREE.MeshBasicMaterial>(null);
 
   const stage = useWorldStore((s) => s.stage);
   const interiorSpace = useWorldStore((s) => s.interiorSpace);
   const avatarConfig = useWorldStore((s) => s.avatarConfig);
   const isIdleCinematic = useWorldStore((s) => s.isIdleCinematic);
+  const floorY = useSceneConfigStore((s) => s.config.floorY);
+  const shadowMaxHeight = useSceneConfigStore((s) => s.config.avatarShadowMaxHeight);
+
+  const shadowTex = useMemo(() => createSoftShadowTexture(), []);
+  useEffect(() => () => shadowTex.dispose(), [shadowTex]);
 
   const visible =
     isIdleCinematic ||
@@ -61,12 +89,51 @@ export function PlayerAvatar() {
     if (haloRef.current) {
       haloRef.current.rotation.z = t * 1.4;
     }
+
+    // 離地 shadowMaxHeight（預設 2m）內於地面投影柔和陰影，越接近地面越清晰凝聚
+    if (shadowMeshRef.current && shadowMatRef.current) {
+      const heightAboveFloor = avatarState.position.y - floorY;
+      if (heightAboveFloor >= -0.2 && heightAboveFloor <= shadowMaxHeight) {
+        const closeness = 1 - THREE.MathUtils.clamp(heightAboveFloor / Math.max(0.1, shadowMaxHeight), 0, 1);
+        shadowMeshRef.current.visible = true;
+        shadowMeshRef.current.position.set(
+          avatarState.position.x,
+          floorY + 0.048,
+          avatarState.position.z
+        );
+        const radiusScale = avatarConfig.scale * contextScale * (1.55 - 0.65 * closeness);
+        shadowMeshRef.current.scale.set(radiusScale, radiusScale, 1);
+        shadowMatRef.current.opacity = closeness * 0.68;
+      } else {
+        shadowMeshRef.current.visible = false;
+      }
+    }
   });
 
   if (!visible) return null;
 
   return (
-    <group ref={rootRef} name="金探子化身">
+    <>
+      {/* 離地 2m 內地面接觸陰影（提示玩家即將觸地） */}
+      <mesh
+        ref={shadowMeshRef}
+        rotation={[-Math.PI / 2, 0, 0]}
+        visible={false}
+        renderOrder={6}
+        userData={{ ignoreRuler: true }}
+      >
+        <planeGeometry args={[1.65, 1.65]} />
+        <meshBasicMaterial
+          ref={shadowMatRef}
+          map={shadowTex}
+          transparent
+          opacity={0}
+          depthWrite={false}
+          toneMapped={false}
+        />
+      </mesh>
+
+      <group ref={rootRef} name="金探子化身">
       {/* 金探子核心球體 */}
       <mesh name="金探子核心">
         {avatarConfig.style === 'crystal-sprite' ? (
@@ -148,5 +215,6 @@ export function PlayerAvatar() {
       {/* 隨身微光 */}
       <pointLight color={avatarConfig.primaryColor} intensity={1.8} distance={9} />
     </group>
+    </>
   );
 }

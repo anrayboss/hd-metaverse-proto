@@ -69,6 +69,10 @@ export interface SceneConfig {
   freeRoamSprintMultiplier: number;
   interiorFlySpeed: number;
   interiorSprintSpeed: number;
+  avatarShadowMaxHeight: number;
+  // 開放世界地圖預覽線（楚門穹頂＋中央自性廣場＋三大板塊）
+  worldMapRadius: number;
+  worldMapLineOpacity: number;
   // 待機電影模式
   idleTimeoutSec: number;
   idleOrbitSpeed: number;
@@ -145,6 +149,9 @@ export const DEFAULT_SCENE_CONFIG: SceneConfig = {
   planetSymbolSize: rawInitial.planetSymbolSize ?? 2.1,
   centerMarkerLabelScale: rawInitial.centerMarkerLabelScale ?? 0.8,
   centerTopGateShowMaxY: rawInitial.centerTopGateShowMaxY ?? 5,
+  avatarShadowMaxHeight: rawInitial.avatarShadowMaxHeight ?? 2.0,
+  worldMapRadius: rawInitial.worldMapRadius ?? 900,
+  worldMapLineOpacity: rawInitial.worldMapLineOpacity ?? 0.75,
   gate55ChannelOffsetZ: rawInitial.gate55ChannelOffsetZ ?? 0,
   gate28ChannelOffsetZ: rawInitial.gate28ChannelOffsetZ ?? 0,
   gateDigitOffsets: { ...(rawInitial.gateDigitOffsets ?? {}) },

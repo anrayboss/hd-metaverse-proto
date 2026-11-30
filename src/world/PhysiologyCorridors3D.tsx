@@ -12,6 +12,7 @@ import {
 } from '../data/mandalaData';
 import { ENABLE_MANDALA_RING_CLICK, useWorldStore } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
+import { MANDALA_3D_ANGLE_OFFSET } from './MandalaRing3D';
 
 const SECTOR_ANGLE = (Math.PI * 2) / 64; // 5.625°
 
@@ -347,8 +348,9 @@ export function PhysiologyCorridors3D() {
   const nextGate = MANDALA_GATES[(activeCorridorIndex + 1) % 64];
 
   // 兩側物理透明牆（直接點擊該側牆壁即切往該側相鄰閘門）
-  const minusWallAngle = activeGate.angleRad - SECTOR_ANGLE / 2;
-  const plusWallAngle = activeGate.angleRad + SECTOR_ANGLE / 2;
+  const activeGateAngle3D = activeGate.angleRad + MANDALA_3D_ANGLE_OFFSET;
+  const minusWallAngle = activeGateAngle3D - SECTOR_ANGLE / 2;
+  const plusWallAngle = activeGateAngle3D + SECTOR_ANGLE / 2;
   const dirSign = corridorDirection === 'in' ? -1 : 1;
 
   return (
@@ -364,7 +366,7 @@ export function PhysiologyCorridors3D() {
             key={gate.gate}
             geometry={fullWedgeFloorGeometry}
             position={[0, config.floorY + 0.03, 0]}
-            rotation={[0, -gate.angleRad, 0]}
+            rotation={[0, -(gate.angleRad + MANDALA_3D_ANGLE_OFFSET), 0]}
             onClick={(e) => {
               if (!ENABLE_MANDALA_RING_CLICK) return;
               e.stopPropagation();

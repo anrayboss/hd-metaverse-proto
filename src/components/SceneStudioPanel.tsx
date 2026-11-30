@@ -215,6 +215,10 @@ const STUDIO_PARAM_SPECS: Record<StudioNumericKey, ParamSpec> = {
   freeRoamSprintMultiplier: { min: 1.0, max: 5.0, step: 0.05, label: '外部衝刺倍率 (Shift)' },
   interiorFlySpeed: { min: 1.0, max: 20.0, step: 0.2, label: '室內飛行速度' },
   interiorSprintSpeed: { min: 2.0, max: 35.0, step: 0.5, label: '室內衝刺速度 (Shift)' },
+  avatarShadowMaxHeight: { min: 0.5, max: 8.0, step: 0.2, label: '離地陰影顯現高度 (m)' },
+  // 開放世界地圖預覽
+  worldMapRadius: { min: 750, max: 1000, step: 25, label: '世界地圖半徑 (m)' },
+  worldMapLineOpacity: { min: 0, max: 1, step: 0.05, label: '地圖預覽線濃度' },
   // 待機電影模式
   idleTimeoutSec: { min: 10, max: 600, step: 5, label: '閒置觸發秒數' },
   idleOrbitSpeed: { min: 0.02, max: 1.0, step: 0.02, label: '水平旋轉速度' },
@@ -379,6 +383,14 @@ export function SceneStudioPanel() {
           freeRoamSprintMultiplier: numCtrl('freeRoamSprintMultiplier'),
           interiorFlySpeed: numCtrl('interiorFlySpeed'),
           interiorSprintSpeed: numCtrl('interiorSprintSpeed'),
+          avatarShadowMaxHeight: numCtrl('avatarShadowMaxHeight'),
+        },
+        { collapsed: true }
+      ),
+      '開放世界地圖預覽': folder(
+        {
+          worldMapRadius: numCtrl('worldMapRadius'),
+          worldMapLineOpacity: numCtrl('worldMapLineOpacity'),
         },
         { collapsed: true }
       ),

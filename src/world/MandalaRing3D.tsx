@@ -24,6 +24,9 @@ import { avatarState } from './avatarState';
 
 type PlanetKey = CelestialBodyKey;
 
+/** 3D 曼陀羅旋轉 180°，使 Gate 10 / 11 對齊 Z 軸正方向（+Z，Z > 0） */
+export const MANDALA_3D_ANGLE_OFFSET = Math.PI;
+
 const ANGLE_SUPERSCRIPT_PARTS: Partial<Record<CelestialBodyKey, [string, string]>> = {
   ASC: ['A', 'SC'],
   DSC: ['D', 'SC'],
@@ -813,8 +816,9 @@ function GateHexagram({
   const ringNumGroupRef = useRef<THREE.Group>(null);
   const [hovered, setHovered] = useState(false);
 
-  const cosA = Math.cos(gate.angleRad);
-  const sinA = Math.sin(gate.angleRad);
+  const angle3D = gate.angleRad + MANDALA_3D_ANGLE_OFFSET;
+  const cosA = Math.cos(angle3D);
+  const sinA = Math.sin(angle3D);
 
   const hexPos: [number, number, number] = [cosA * RING_RADII.hexagram, hexagramBaseY, sinA * RING_RADII.hexagram];
   const numPos: [number, number, number] = [cosA * RING_RADII.gateNumber, gateRingNumberY, sinA * RING_RADII.gateNumber];
@@ -827,7 +831,7 @@ function GateHexagram({
   const baseRingStep = Math.max(1.55, baseTextSize * 1.65);
 
   // 放射狀旋轉：+Z 朝向外側（鹼基）、-Z 朝向圓心（下卦）
-  const hexRadialRotY = -gate.angleRad + Math.PI / 2;
+  const hexRadialRotY = -angle3D + Math.PI / 2;
 
   const accentColor = isRedSun
     ? '#dc2626'
@@ -937,7 +941,7 @@ function GateHexagram({
           <group
             key={`base-${idx}`}
             position={[cosA * r, baseTextY, sinA * r]}
-            rotation={[0, -gate.angleRad - Math.PI / 2, 0]}
+            rotation={[0, -angle3D - Math.PI / 2, 0]}
           >
             <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={5}>
               <planeGeometry args={[baseTileSize, baseTileSize]} />
@@ -984,7 +988,7 @@ function GateHexagram({
 
       {/* 第 9 層：密碼子環 Token 珠（旋風／奇蹟／啟迪者之環為雙圓球＋短 bar 沿圓環切線方向排列） */}
       {DOUBLE_ORB_CODON_RINGS.has(gate.codonRing) ? (
-        <group position={codonPos} rotation={[0, -gate.angleRad + Math.PI / 2, 0]}>
+        <group position={codonPos} rotation={[0, -angle3D + Math.PI / 2, 0]}>
           <mesh position={[-0.48, 0, 0]}>
             <sphereGeometry args={[0.42, 12, 12]} />
             <meshStandardMaterial
@@ -1214,13 +1218,14 @@ export function MandalaRing3D() {
     const activeBgPos: number[] = [];
     for (const g of MANDALA_GATES) {
       if (!activeSet.has(g.gate)) continue;
+      const gA = g.angleRad + MANDALA_3D_ANGLE_OFFSET;
       pushArcRingBand(
         activeBgPos,
         null,
         RING_RADII.atriumMax,
         RING_RADII.corridorOuter,
-        g.angleRad - sectorStep / 2,
-        g.angleRad + sectorStep / 2,
+        gA - sectorStep / 2,
+        gA + sectorStep / 2,
         4
       );
     }
@@ -1242,7 +1247,7 @@ export function MandalaRing3D() {
     const lineBlocksPos: number[] = [];
     const lineBlocksCol: number[] = [];
     for (const g of MANDALA_GATES) {
-      const startAngle = g.angleRad + sectorStep / 2;
+      const startAngle = g.angleRad + MANDALA_3D_ANGLE_OFFSET + sectorStep / 2;
       for (let line = 1; line <= 6; line++) {
         const st = activeLines.get(`${g.gate}.${line}`);
         if (!st) continue;
@@ -1260,7 +1265,7 @@ export function MandalaRing3D() {
     const fineTickW = 0.055;
     for (const [rIn, rOut] of lineBlockBands) {
       for (const g of MANDALA_GATES) {
-        const startAngle = g.angleRad + sectorStep / 2;
+        const startAngle = g.angleRad + MANDALA_3D_ANGLE_OFFSET + sectorStep / 2;
         for (let line = 1; line < 6; line++) {
           const a = startAngle - line * lineStep;
           pushRadialRibbon(fineTicksPos, rIn, rOut, a, fineTickW);
@@ -1271,7 +1276,8 @@ export function MandalaRing3D() {
     // 4. 所有主邊界分割線（4/8/12/16/64 切塊＋14 圈同心圓，依 gateDividerWidth 換算精準向量寬度）
     const mainLinesPos: number[] = [];
     const pxToWorld = (px: number) => px * 0.068;
-    const wheelIdxToAngle = (idx: number) => -Math.PI / 2 - ((idx - 57.5) / 64) * Math.PI * 2;
+    const wheelIdxToAngle = (idx: number) =>
+      -Math.PI / 2 - ((idx - 57.5) / 64) * Math.PI * 2 + MANDALA_3D_ANGLE_OFFSET;
     const addRadials = (angles: number[], rIn: number, rOut: number, widthPx: number) => {
       const w = pxToWorld(widthPx);
       for (const a of angles) {
@@ -1279,7 +1285,7 @@ export function MandalaRing3D() {
       }
     };
 
-    const gateAngles = MANDALA_GATES.map((g) => g.angleRad - sectorStep / 2);
+    const gateAngles = MANDALA_GATES.map((g) => g.angleRad + MANDALA_3D_ANGLE_OFFSET - sectorStep / 2);
 
     // 6 圈爻線環的 64 條閘門主邊界線
     for (const [rIn, rOut] of lineBlockBands) {
@@ -1378,8 +1384,8 @@ export function MandalaRing3D() {
           key: `${g.gate}-${entry.side}-${entry.body}-${idx}`,
           body: entry.body,
           sym: entry.sym,
-          x: Math.cos(g.angleRad) * rSym,
-          z: Math.sin(g.angleRad) * rSym,
+          x: Math.cos(g.angleRad + MANDALA_3D_ANGLE_OFFSET) * rSym,
+          z: Math.sin(g.angleRad + MANDALA_3D_ANGLE_OFFSET) * rSym,
           size: fittedSize,
           color:
             entry.side === 'd'
@@ -1440,7 +1446,7 @@ export function MandalaRing3D() {
       ['第四象限：突變（轉化）', 57.5],
     ];
     for (const [text, idx] of quadCenters) {
-      const a = -Math.PI / 2 - ((idx - 57.5) / 64) * Math.PI * 2;
+      const a = -Math.PI / 2 - ((idx - 57.5) / 64) * Math.PI * 2 + MANDALA_3D_ANGLE_OFFSET;
       items.push({
         key: `q-${idx}`,
         text,
@@ -1455,7 +1461,7 @@ export function MandalaRing3D() {
     for (let i = 0; i < 16; i++) {
       const midIdx = (i * 4 + 62 + 1.5) % 64;
       const g = MANDALA_GATES[Math.floor(midIdx)];
-      const a = -Math.PI / 2 - ((midIdx - 57.5) / 64) * Math.PI * 2;
+      const a = -Math.PI / 2 - ((midIdx - 57.5) / 64) * Math.PI * 2 + MANDALA_3D_ANGLE_OFFSET;
       items.push({
         key: `gh-${i}`,
         text: g.godhead,
@@ -1470,7 +1476,7 @@ export function MandalaRing3D() {
     for (let i = 0; i < 12; i++) {
       const midIdx = ((i + 0.5) * (64 / 12) - 5 / 6 + 64) % 64;
       const g = MANDALA_GATES[Math.floor(midIdx)];
-      const a = -Math.PI / 2 - ((midIdx - 57.5) / 64) * Math.PI * 2;
+      const a = -Math.PI / 2 - ((midIdx - 57.5) / 64) * Math.PI * 2 + MANDALA_3D_ANGLE_OFFSET;
       items.push({
         key: `zod-${i}`,
         text: g.zodiac,
@@ -1485,7 +1491,7 @@ export function MandalaRing3D() {
     for (let i = 0; i < 8; i++) {
       const midIdx = (i * 8 + 2 + 3.5) % 64;
       const g = MANDALA_GATES[Math.floor(midIdx)];
-      const a = -Math.PI / 2 - ((midIdx - 57.5) / 64) * Math.PI * 2;
+      const a = -Math.PI / 2 - ((midIdx - 57.5) / 64) * Math.PI * 2 + MANDALA_3D_ANGLE_OFFSET;
       items.push({
         key: `tri-${i}`,
         text: g.trigram,
