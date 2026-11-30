@@ -51,7 +51,7 @@
   "bodyGraphCamY": 36,
   "bodyGraphCamZ": 16,
   "freeRoamSpeed": 26,
-  "freeRoamSprintMultiplier": 1.85,
+  "freeRoamSprintMultiplier": 3,
   "interiorFlySpeed": 3.4,
   "interiorSprintSpeed": 7.5,
   "idleTimeoutSec": 30,
@@ -334,7 +334,10 @@
   "gate55ChannelOffsetZ": -0.15000000000000002,
   "gate28ChannelOffsetZ": -0.09999999999999999,
   "centerMarkerLabelScale": 0.8999999999999996,
-  "centerTopGateShowMaxY": 5,
+  "centerTopGateShowMaxY": 10,
   "ringLabelFontScale": 0.9,
-  "planetSymbolSize": 2.1
+  "planetSymbolSize": 2.1,
+  "avatarShadowMaxHeight": 2,
+  "worldMapRadius": 900,
+  "worldMapLineOpacity": 0.75
 }
