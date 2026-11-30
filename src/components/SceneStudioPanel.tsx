@@ -166,6 +166,7 @@ const STUDIO_PARAM_SPECS: Record<StudioNumericKey, ParamSpec> = {
   centerMarkerY: { min: 0, max: 5, step: 0.05, label: '外環立體中心 Y' },
   centerMarkerScale: { min: 0.4, max: 2.5, step: 0.05, label: '外環立體中心尺寸' },
   centerMarkerLabelScale: { min: 0.2, max: 2.0, step: 0.05, label: '外環中心英文大小' },
+  centerTopGateShowMaxY: { min: 1, max: 30, step: 0.5, label: '上蓋閘門顯隱高度 Y' },
   codonTokenY: { min: 0, max: 5, step: 0.05, label: '密碼子環 Token Y' },
   avatarMinY: { min: 0, max: 5, step: 0.05, label: '金探子最低高度 Y' },
   // 人體圖與九中心
@@ -306,6 +307,7 @@ export function SceneStudioPanel() {
           centerMarkerY: numCtrl('centerMarkerY'),
           centerMarkerScale: numCtrl('centerMarkerScale'),
           centerMarkerLabelScale: numCtrl('centerMarkerLabelScale'),
+          centerTopGateShowMaxY: numCtrl('centerTopGateShowMaxY'),
           codonTokenY: numCtrl('codonTokenY'),
           avatarMinY: numCtrl('avatarMinY'),
         },

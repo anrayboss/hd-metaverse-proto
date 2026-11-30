@@ -580,6 +580,63 @@ function extractCenterSideFaces(
 /** 旋風之環、奇蹟之環、啟迪者之環：雙圓球中間以短 bar 連接 */
 const DOUBLE_ORB_CODON_RINGS = new Set(['旋風之環', '奇蹟之環', '啟迪者之環']);
 
+/** 截圖取樣之 DNA 鹼基 A / C / G / U 專屬色碼 */
+const DNA_BASE_COLORS: Record<string, string> = {
+  A: '#414461',
+  C: '#C02F37',
+  G: '#B16D37',
+  U: '#5D6B4D',
+};
+
+const DNA_BASE_TEX_CACHE = new Map<string, THREE.CanvasTexture>();
+
+function getDnaBaseTexture(bases: string): THREE.CanvasTexture {
+  const cached = DNA_BASE_TEX_CACHE.get(bases);
+  if (cached) return cached;
+
+  const w = 256;
+  const h = 96;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = '800 68px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const chars = bases.toUpperCase().split('');
+    const step = w / Math.max(chars.length, 1);
+    chars.forEach((ch, idx) => {
+      ctx.fillStyle = DNA_BASE_COLORS[ch] ?? '#334155';
+      ctx.fillText(ch, step * (idx + 0.5), h / 2 + 3);
+    });
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 16;
+  tex.needsUpdate = true;
+  DNA_BASE_TEX_CACHE.set(bases, tex);
+  return tex;
+}
+
+function getCameraHorizontalTextZRot(camera: THREE.Camera): number {
+  camera.getWorldDirection(CENTER_LABEL_CAM_FWD);
+  CENTER_LABEL_CAM_FWD.y = 0;
+  if (CENTER_LABEL_CAM_FWD.lengthSq() < 1e-4) {
+    CENTER_LABEL_CAM_FWD.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    CENTER_LABEL_CAM_FWD.y = 0;
+  }
+  if (CENTER_LABEL_CAM_FWD.lengthSq() < 1e-6) {
+    CENTER_LABEL_CAM_FWD.set(0, 0, -1);
+  } else {
+    CENTER_LABEL_CAM_FWD.normalize();
+  }
+  CENTER_LABEL_CAM_RIGHT.crossVectors(CENTER_LABEL_CAM_FWD, CENTER_LABEL_WORLD_UP).normalize();
+  return Math.atan2(-CENTER_LABEL_CAM_RIGHT.z, CENTER_LABEL_CAM_RIGHT.x);
+}
+
 interface GateHexagramProps {
   gate: GateInfo;
   isRedSun: boolean;
@@ -597,6 +654,7 @@ interface GateHexagramProps {
   centerMarkerY: number;
   centerMarkerScale: number;
   centerMarkerLabelScale: number;
+  centerTopGateShowMaxY: number;
   codonTokenY: number;
   centerInfo: CenterInfo;
   centerGeomMeta?: CenterMarkerGeomMeta;
@@ -611,6 +669,7 @@ function CenterMiniMarker({
   position,
   scale,
   labelScale,
+  topGateShowMaxY,
   customGeomMeta,
 }: {
   centerId: CenterId;
@@ -620,6 +679,7 @@ function CenterMiniMarker({
   position: [number, number, number];
   scale: number;
   labelScale: number;
+  topGateShowMaxY: number;
   customGeomMeta?: CenterMarkerGeomMeta;
 }) {
   const markerGroupRef = useRef<THREE.Group>(null);
@@ -632,24 +692,12 @@ function CenterMiniMarker({
     const grp = markerGroupRef.current;
     if (grp) {
       // 外環立體中心水平跟隨鏡頭方位角旋轉（含正上方 90° 俯視）
-      camera.getWorldDirection(CENTER_LABEL_CAM_FWD);
-      CENTER_LABEL_CAM_FWD.y = 0;
-      if (CENTER_LABEL_CAM_FWD.lengthSq() < 1e-4) {
-        CENTER_LABEL_CAM_FWD.set(0, 1, 0).applyQuaternion(camera.quaternion);
-        CENTER_LABEL_CAM_FWD.y = 0;
-      }
-      if (CENTER_LABEL_CAM_FWD.lengthSq() < 1e-6) {
-        CENTER_LABEL_CAM_FWD.set(0, 0, -1);
-      } else {
-        CENTER_LABEL_CAM_FWD.normalize();
-      }
-      CENTER_LABEL_CAM_RIGHT.crossVectors(CENTER_LABEL_CAM_FWD, CENTER_LABEL_WORLD_UP).normalize();
-      grp.rotation.y = Math.atan2(-CENTER_LABEL_CAM_RIGHT.z, CENTER_LABEL_CAM_RIGHT.x);
+      grp.rotation.y = getCameraHorizontalTextZRot(camera);
     }
 
-    // 僅於金探子飛行高度 < 5m 時顯示上蓋閘門位置與數字
+    // 僅於金探子飛行高度 < topGateShowMaxY 時顯示上蓋當前閘門數字
     if (topGatesGroupRef.current) {
-      topGatesGroupRef.current.visible = avatarState.position.y < 5;
+      topGatesGroupRef.current.visible = avatarState.position.y < topGateShowMaxY;
     }
   });
 
@@ -664,7 +712,7 @@ function CenterMiniMarker({
 
   const sideFaces = customGeomMeta?.sideFaces ?? [];
   const topY = customGeomMeta?.topY ?? 0.5;
-  const topGates = customGeomMeta?.topGates ?? [];
+  const activeGateDot = customGeomMeta?.topGates.find((d) => d.gateNum === activeGateNum) ?? null;
 
   return (
     <group ref={markerGroupRef} position={position} scale={scale}>
@@ -685,54 +733,28 @@ function CenterMiniMarker({
         </mesh>
       )}
 
-      {/* 上蓋閘門標示（金探子高度 < 5m 顯示：當前閘門放水平數字，同中心其他閘門以灰色小點代表） */}
-      {topGates.length > 0 && (
+      {/* 上蓋閘門標示（金探子高度 < topGateShowMaxY 顯示；對齊中央人體圖已微調之閘門位置，不顯示其他閘門灰點） */}
+      {activeGateDot && (
         <group ref={topGatesGroupRef} visible={false}>
-          {topGates.map((dot) =>
-            dot.gateNum === activeGateNum ? (
-              <mesh
-                key={dot.gateNum}
-                position={[dot.x, topY + 0.028, dot.z]}
-                rotation={[-Math.PI / 2, 0, 0]}
-                renderOrder={11}
-              >
-                <planeGeometry args={[0.38, 0.38]} />
-                <meshBasicMaterial
-                  map={activeGateTex}
-                  transparent
-                  alphaTest={0.05}
-                  depthTest
-                  depthWrite={false}
-                  polygonOffset
-                  polygonOffsetFactor={-2}
-                  polygonOffsetUnits={-2}
-                  side={THREE.DoubleSide}
-                  toneMapped={false}
-                />
-              </mesh>
-            ) : (
-              <mesh
-                key={dot.gateNum}
-                position={[dot.x, topY + 0.024, dot.z]}
-                rotation={[-Math.PI / 2, 0, 0]}
-                renderOrder={10}
-              >
-                <circleGeometry args={[0.072, 16]} />
-                <meshBasicMaterial
-                  color="#64748b"
-                  transparent
-                  opacity={0.78}
-                  depthTest
-                  depthWrite={false}
-                  polygonOffset
-                  polygonOffsetFactor={-2}
-                  polygonOffsetUnits={-2}
-                  side={THREE.DoubleSide}
-                  toneMapped={false}
-                />
-              </mesh>
-            )
-          )}
+          <mesh
+            position={[activeGateDot.x, topY + 0.028, activeGateDot.z]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            renderOrder={11}
+          >
+            <planeGeometry args={[0.42, 0.42]} />
+            <meshBasicMaterial
+              map={activeGateTex}
+              transparent
+              alphaTest={0.05}
+              depthTest
+              depthWrite={false}
+              polygonOffset
+              polygonOffsetFactor={-2}
+              polygonOffsetUnits={-2}
+              side={THREE.DoubleSide}
+              toneMapped={false}
+            />
+          </mesh>
         </group>
       )}
 
@@ -776,7 +798,6 @@ function GateHexagram({
   isSelected,
   isLight,
   hexagramBaseY,
-  hexagramY,
   hexagramScale,
   gateNumberY,
   gateNumberSize,
@@ -786,12 +807,15 @@ function GateHexagram({
   centerMarkerY,
   centerMarkerScale,
   centerMarkerLabelScale,
+  centerTopGateShowMaxY,
   codonTokenY,
   centerInfo,
   centerGeomMeta,
   onEnterCorridor,
 }: GateHexagramProps) {
   const portalRingRef = useRef<THREE.Mesh>(null);
+  const hexNumGroupRef = useRef<THREE.Group>(null);
+  const ringNumGroupRef = useRef<THREE.Group>(null);
   const [hovered, setHovered] = useState(false);
 
   const cosA = Math.cos(gate.angleRad);
@@ -803,8 +827,14 @@ function GateHexagram({
   const centerPos: [number, number, number] = [cosA * RING_RADII.centerBlock, centerMarkerY, sinA * RING_RADII.centerBlock];
   const codonPos: [number, number, number] = [cosA * RING_RADII.codonToken, codonTokenY, sinA * RING_RADII.codonToken];
 
-  // 讓卦象面向圓心
-  const rotY = -gate.angleRad + Math.PI / 2;
+  const baseTex = useMemo(() => getDnaBaseTexture(gate.bases), [gate.bases]);
+  const basePlaneH = baseTextSize * 1.45;
+  const basePlaneW = basePlaneH * (256 / 96);
+
+  // 放射狀旋轉：+Z 朝向外側（鹼基）、-Z 朝向圓心（下卦）
+  const hexRadialRotY = -gate.angleRad + Math.PI / 2;
+  // 鹼基文字放射狀旋轉：文字頂部朝向外側、不跟隨鏡頭
+  const baseRadialRotY = -gate.angleRad - Math.PI / 2;
 
   const accentColor = isRedSun
     ? '#dc2626'
@@ -822,15 +852,22 @@ function GateHexagram({
     if (portalRingRef.current) {
       portalRingRef.current.rotation.z = state.clock.elapsedTime * (isRedSun ? 0.65 : -0.65);
     }
+    const zRot = getCameraHorizontalTextZRot(state.camera);
+    if (hexNumGroupRef.current) {
+      hexNumGroupRef.current.rotation.set(-Math.PI / 2, 0, zRot);
+    }
+    if (ringNumGroupRef.current) {
+      ringNumGroupRef.current.rotation.set(-Math.PI / 2, 0, zRot);
+    }
   });
 
   return (
     <group>
-      {/* 外環第 2 層：易經 64 卦象（全填滿點擊區 + Billboard 永遠正對鏡頭） */}
+      {/* 外環第 2 層：易經 64 卦象（平面、放射狀排列：下卦朝圓心、上卦朝鹼基） */}
       <group position={hexPos}>
-        <Billboard position={[0, hexagramY, 0]} follow>
-          <group scale={hexagramScale}>
+        <group rotation={[0, hexRadialRotY, 0]} scale={hexagramScale}>
           <mesh
+            rotation={[-Math.PI / 2, 0, 0]}
             onClick={(e) => {
               if (!ENABLE_MANDALA_RING_CLICK) return;
               e.stopPropagation();
@@ -848,48 +885,37 @@ function GateHexagram({
               document.body.style.cursor = 'auto';
             }}
           >
-            <boxGeometry args={[3.2, 3.2, 0.8]} />
+            <planeGeometry args={[3.2, 3.2]} />
             <meshBasicMaterial
               color="#0284c7"
               transparent
               opacity={hovered || isSelected ? 0.2 : 0}
               depthWrite={false}
+              side={THREE.DoubleSide}
             />
           </mesh>
 
-          {/* 立體易經六爻（隨 Billboard 永遠正對鏡頭） */}
+          {/* 平面易經六爻（idx=0 初爻在 -Z 朝圓心；idx=5 上爻在 +Z 朝鹼基） */}
           <group>
             {gate.lines.map((isYang, idx) => {
-              const y = (idx - 2.5) * 0.44;
+              const z = (idx - 2.5) * 0.44;
               if (isYang === 1) {
                 return (
-                  <mesh key={idx} position={[0, y, 0]}>
-                    <boxGeometry args={[2.55, 0.24, 0.22]} />
-                    <meshStandardMaterial
-                      color={accentColor}
-                      emissive={accentColor}
-                      emissiveIntensity={isSpecial ? 0.85 : hovered || isSelected ? 0.7 : 0.12}
-                    />
+                  <mesh key={idx} position={[0, 0, z]} rotation={[-Math.PI / 2, 0, 0]}>
+                    <planeGeometry args={[2.55, 0.24]} />
+                    <meshBasicMaterial color={accentColor} side={THREE.DoubleSide} toneMapped={false} />
                   </mesh>
                 );
               }
               return (
-                <group key={idx} position={[0, y, 0]}>
-                  <mesh position={[-0.76, 0, 0]}>
-                    <boxGeometry args={[1.02, 0.24, 0.22]} />
-                    <meshStandardMaterial
-                      color={accentColor}
-                      emissive={accentColor}
-                      emissiveIntensity={isSpecial ? 0.85 : hovered || isSelected ? 0.7 : 0.12}
-                    />
+                <group key={idx} position={[0, 0, z]}>
+                  <mesh position={[-0.76, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                    <planeGeometry args={[1.02, 0.24]} />
+                    <meshBasicMaterial color={accentColor} side={THREE.DoubleSide} toneMapped={false} />
                   </mesh>
-                  <mesh position={[0.76, 0, 0]}>
-                    <boxGeometry args={[1.02, 0.24, 0.22]} />
-                    <meshStandardMaterial
-                      color={accentColor}
-                      emissive={accentColor}
-                      emissiveIntensity={isSpecial ? 0.85 : hovered || isSelected ? 0.7 : 0.12}
-                    />
+                  <mesh position={[0.76, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                    <planeGeometry args={[1.02, 0.24]} />
+                    <meshBasicMaterial color={accentColor} side={THREE.DoubleSide} toneMapped={false} />
                   </mesh>
                 </group>
               );
@@ -898,7 +924,7 @@ function GateHexagram({
 
           {isSpecial && (
             <group>
-              <mesh ref={portalRingRef}>
+              <mesh ref={portalRingRef} rotation={[-Math.PI / 2, 0, 0]}>
                 <torusGeometry args={[2.8, 0.14, 16, 48]} />
                 <meshBasicMaterial color={accentColor} transparent opacity={0.9} />
               </mesh>
@@ -912,11 +938,10 @@ function GateHexagram({
               </Html>
             </group>
           )}
-          </group>
-        </Billboard>
+        </group>
 
-        {/* 卦象上方立體閘門數字（Billboard 永遠正對鏡頭） */}
-        <Billboard position={[0, gateNumberY, 0]} follow>
+        {/* 卦象上方閘門數字（改為平面但保持跟隨鏡頭水平旋轉） */}
+        <group ref={hexNumGroupRef} position={[0, gateNumberY, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <Text
             fontSize={isSpecial ? gateNumberSize * 1.37 : hovered || isSelected ? gateNumberSize * 1.22 : gateNumberSize}
             color={isSpecial ? accentColor : hovered || isSelected ? '#0284c7' : isLight ? '#0f172a' : '#f8fafc'}
@@ -928,24 +953,26 @@ function GateHexagram({
           >
             {String(gate.gate)}
           </Text>
-        </Billboard>
+        </group>
       </group>
 
-      {/* 第 1 層（最外圈）：DNA 鹼基 A/C/G/U */}
-      <Billboard position={basePos} follow>
-        <Text
-          fontSize={baseTextSize}
-          color={isLight ? '#475569' : '#94a3b8'}
-          anchorX="center"
-          anchorY="middle"
-          fontWeight={600}
-        >
-          {gate.bases}
-        </Text>
-      </Billboard>
+      {/* 第 1 層（最外圈）：DNA 鹼基 A/C/G/U（平面、套用截圖色碼、放射狀排列、不跟隨鏡頭） */}
+      <group position={basePos} rotation={[0, baseRadialRotY, 0]}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={5}>
+          <planeGeometry args={[basePlaneW, basePlaneH]} />
+          <meshBasicMaterial
+            map={baseTex}
+            transparent
+            alphaTest={0.05}
+            depthWrite={false}
+            side={THREE.DoubleSide}
+            toneMapped={false}
+          />
+        </mesh>
+      </group>
 
-      {/* 第 4 層：64 閘門數字環（鳥瞰清晰對齊） */}
-      <Billboard position={numPos} follow>
+      {/* 第 4 層：64 閘門數字環（改為平面但保持跟隨鏡頭水平旋轉） */}
+      <group ref={ringNumGroupRef} position={numPos} rotation={[-Math.PI / 2, 0, 0]}>
         <Text
           fontSize={gateNumberSize * 1.15}
           color={isSpecial ? accentColor : isLight ? '#0f172a' : '#e2e8f0'}
@@ -957,9 +984,9 @@ function GateHexagram({
         >
           {String(gate.gate)}
         </Text>
-      </Billboard>
+      </group>
 
-      {/* 第 5 層：所屬中心立體示意（直接使用 bodygraph.glb 中心模型＋側面英文名＋低空上蓋閘門標示） */}
+      {/* 第 5 層：所屬中心立體示意（直接使用 bodygraph.glb 中心模型＋側面英文名＋低空上蓋當前閘門數字） */}
       <CenterMiniMarker
         centerId={gate.centerId}
         activeGateNum={gate.gate}
@@ -968,6 +995,7 @@ function GateHexagram({
         position={centerPos}
         scale={centerMarkerScale}
         labelScale={centerMarkerLabelScale}
+        topGateShowMaxY={centerTopGateShowMaxY}
         customGeomMeta={centerGeomMeta}
       />
 
@@ -1056,6 +1084,12 @@ export function MandalaRing3D() {
       }
     });
 
+    const rawSceneBox = new THREE.Box3().setFromObject(bodyGraphScene);
+    const rawSceneSize = new THREE.Vector3();
+    rawSceneBox.getSize(rawSceneSize);
+    const bodyGraphFitScale = 30.5 / Math.max(rawSceneSize.x, rawSceneSize.z, 0.001);
+    const savedDigitOffsets = config.gateDigitOffsets ?? {};
+
     const map: Partial<Record<CenterId, CenterMarkerGeomMeta>> = {};
     const rotMat = new THREE.Matrix4();
     for (const [cidKey, mesh] of Object.entries(centerMeshMap)) {
@@ -1068,7 +1102,7 @@ export function MandalaRing3D() {
       worldBox.getCenter(worldCenter);
       worldBox.getSize(worldSize);
       const worldMaxDim = Math.max(worldSize.x, worldSize.y, worldSize.z, 0.001);
-      const worldToNorm = 2.1 / worldMaxDim;
+      const fitToNorm = 2.1 / (worldMaxDim * bodyGraphFitScale);
 
       const geom = mesh.geometry.clone();
       // 只套用該物件在 GLB 中的真實世界旋轉（不含額外翻轉）
@@ -1091,22 +1125,27 @@ export function MandalaRing3D() {
       const expectedSides = TRIANGLE_CENTER_IDS.has(cid) ? 3 : 4;
       const sideFaces = extractCenterSideFaces(geom, expectedSides);
 
-      // 將屬於此中心的各閘門座標投影到正規化中心上蓋平面（三角形略向內縮避免超出尖角）
-      const insetRatio = TRIANGLE_CENTER_IDS.has(cid) ? 0.3 : 0.22;
+      // 完全對齊中央人體圖（BodyGraph3D）的閘門內縮比例與手動微調偏移 gateDigitOffsets
+      const insetRatio = TRIANGLE_CENTER_IDS.has(cid) ? 0.36 : 0.25;
       const topGates: CenterTopGateDot[] = [];
       for (const [gNum, gWorldPos] of gateWorldPosMap.entries()) {
         if (GATE_BY_NUMBER[gNum]?.centerId !== cid) continue;
+        const baseFitX = (gWorldPos.x - worldCenter.x) * bodyGraphFitScale * (1 - insetRatio);
+        const baseFitZ = (gWorldPos.z - worldCenter.z) * bodyGraphFitScale * (1 - insetRatio);
+        const savedOff = savedDigitOffsets[String(gNum)];
+        const finalFitX = baseFitX + (savedOff ? savedOff[0] : 0);
+        const finalFitZ = baseFitZ + (savedOff ? savedOff[1] : 0);
         topGates.push({
           gateNum: gNum,
-          x: (gWorldPos.x - worldCenter.x) * worldToNorm * (1 - insetRatio),
-          z: (gWorldPos.z - worldCenter.z) * worldToNorm * (1 - insetRatio),
+          x: finalFitX * fitToNorm,
+          z: finalFitZ * fitToNorm,
         });
       }
 
       map[cid] = { geometry: geom, sideFaces, topY, topGates };
     }
     return map;
-  }, [bodyGraphScene]);
+  }, [bodyGraphScene, config.gateDigitOffsets]);
 
   const centerColorMap: Record<CenterId, string> = useMemo(
     () => ({
@@ -1593,6 +1632,7 @@ export function MandalaRing3D() {
           centerMarkerY={config.centerMarkerY}
           centerMarkerScale={config.centerMarkerScale}
           centerMarkerLabelScale={config.centerMarkerLabelScale}
+          centerTopGateShowMaxY={config.centerTopGateShowMaxY}
           codonTokenY={config.codonTokenY}
           centerInfo={{ ...centerMap[gate.centerId], color: centerColorMap[gate.centerId] }}
           centerGeomMeta={centerGeometries[gate.centerId]}
