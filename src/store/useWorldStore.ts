@@ -30,6 +30,9 @@ export type VariableDetailLevel = 0 | 1 | 2 | 3;
 /** 日後製作完整新手導覽（紅太陽進 → 走廊 → 人體圖 → 黑太陽出）時改為 true */
 export const ENABLE_SUN_GUIDE = false;
 
+/** 日後製作完整人體圖九中心室內場域與防穿牆時改為 true（目前先停用室內模式但保留完整程式碼） */
+export const ENABLE_INTERIOR_MODE = false;
+
 /** 待機電影模式觸發門檻（3 分鐘無操作） */
 export const IDLE_CINEMATIC_TIMEOUT_MS = 3 * 60 * 1000;
 
@@ -458,31 +461,37 @@ export const useWorldStore = create<WorldState>((set, get) => ({
       ],
     }),
 
-  enterBodyGraphInteriorAuto: (fromGate) =>
+  enterBodyGraphInteriorAuto: (fromGate) => {
+    if (!ENABLE_INTERIOR_MODE) return;
     set({
       stage: 'free-roam',
       interiorSpace: { type: 'free', fromGate },
       selected: null,
       cameraFocusTarget: null,
-    }),
+    });
+  },
 
-  enterCenterInterior: (centerId, position) =>
+  enterCenterInterior: (centerId, position) => {
+    if (!ENABLE_INTERIOR_MODE) return;
     set({
       stage: 'bodygraph',
       interiorSpace: { type: 'center', centerId, position },
       // 進入人體圖內部空間後不顯示預覽檢視卡
       selected: null,
       cameraFocusTarget: null,
-    }),
+    });
+  },
 
-  enterChannelInterior: (channelId, name, start, end) =>
+  enterChannelInterior: (channelId, name, start, end) => {
+    if (!ENABLE_INTERIOR_MODE) return;
     set({
       stage: 'bodygraph',
       interiorSpace: { type: 'channel', channelId, name, start, end, progress: 0.15 },
       // 進入人體圖內部空間後不顯示預覽檢視卡
       selected: null,
       cameraFocusTarget: null,
-    }),
+    });
+  },
 
   setChannelInteriorProgress: (progress) =>
     set((s) =>

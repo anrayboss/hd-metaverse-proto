@@ -4,7 +4,7 @@ import { OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import { getGateWorldPosition, MANDALA_GATES } from '../data/mandalaData';
-import { useWorldStore } from '../store/useWorldStore';
+import { ENABLE_INTERIOR_MODE, useWorldStore } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { avatarState } from './avatarState';
 
@@ -49,6 +49,21 @@ export function CameraRig() {
   const prevFreeRRef = useRef<number | null>(null);
   const corridorGlideRef = useRef(false);
   const freeRoamGlideRef = useRef(false);
+  // 點擊上方鳥瞰按鈕時紀錄金探子與鏡頭座標（不 reset），待玩家再次操作金探子時無縫還原繼續
+  const isBirdEyeActiveRef = useRef(true);
+  const savedFlightRef = useRef<{
+    hasSaved: boolean;
+    avatarPos: THREE.Vector3;
+    avatarHeading: number;
+    camPos: THREE.Vector3;
+    camTarget: THREE.Vector3;
+  }>({
+    hasSaved: false,
+    avatarPos: new THREE.Vector3(0, 14, 0),
+    avatarHeading: 0,
+    camPos: new THREE.Vector3(0, 26, 28),
+    camTarget: new THREE.Vector3(0, 14, 0),
+  });
   const idleOrbitRef = useRef<{
     active: boolean;
     elapsed: number;
@@ -180,7 +195,7 @@ export function CameraRig() {
       default:
         return {
           desiredPos: new THREE.Vector3(0, config.birdEyeHeight, 0.1),
-          desiredTarget: new THREE.Vector3(0, 14, 0),
+          desiredTarget: new THREE.Vector3(0, 0, 0),
         };
     }
   }, [
@@ -453,7 +468,7 @@ export function CameraRig() {
       const a = smoothCorridorAngle.current;
 
       // 走廊內口無縫進人體圖：走到 R <= 23.2 且朝內時直接走進人體圖中庭內部（保持第三人稱距離）
-      if (nextR <= 23.2 && corridorDirection === 'in') {
+      if (ENABLE_INTERIOR_MODE && nextR <= 23.2 && corridorDirection === 'in') {
         const entryR = 20.6;
         const entryY = Math.max(0.9, config.bodyGraphFlatY + 1.15);
         avatarState.position.set(Math.cos(a) * entryR, entryY, Math.sin(a) * entryR);
@@ -527,8 +542,63 @@ export function CameraRig() {
 
     smoothCorridorAngle.current = null;
 
+    const hasMovementKey = (k: Record<string, boolean>) =>
+      Boolean(
+        k['KeyW'] ||
+          k['KeyS'] ||
+          k['KeyA'] ||
+          k['KeyD'] ||
+          k['ArrowUp'] ||
+          k['ArrowDown'] ||
+          k['ArrowLeft'] ||
+          k['ArrowRight'] ||
+          k['KeyQ'] ||
+          k['KeyE']
+      );
+
+    const saveFlightSnapshot = () => {
+      if (isBirdEyeActiveRef.current) return;
+      savedFlightRef.current.hasSaved = true;
+      savedFlightRef.current.avatarPos.copy(avatarState.position);
+      savedFlightRef.current.avatarHeading = avatarState.heading;
+      savedFlightRef.current.camPos.copy(camera.position);
+      savedFlightRef.current.camTarget.copy(controls.target);
+    };
+
+    const resumeFlightFromBirdEye = () => {
+      if (!isBirdEyeActiveRef.current) return;
+      isBirdEyeActiveRef.current = false;
+      freeRoamGlideRef.current = false;
+      if (savedFlightRef.current.hasSaved) {
+        avatarState.position.copy(savedFlightRef.current.avatarPos);
+        avatarState.heading = savedFlightRef.current.avatarHeading;
+        camera.position.copy(savedFlightRef.current.camPos);
+        controls.target.copy(savedFlightRef.current.camTarget);
+        controls.update();
+      } else {
+        // 首次尚未操作過金探子時，於中庭上空 14m 起飛並同步鏡頭
+        avatarState.position.set(0, 14, 0);
+        controls.target.copy(avatarState.position);
+        camera.position.set(0, 26, 28);
+        controls.update();
+      }
+    };
+
     // 3. 導覽／鳥瞰定點階段（intro / red-sun / bodygraph）
     if (currentMode === 'overview') {
+      if (modeChanged && stage === 'intro') {
+        saveFlightSnapshot();
+        isBirdEyeActiveRef.current = true;
+      }
+
+      // 在鳥瞰入口若玩家直接按移動鍵操作金探子，立即切回自由探索並還原上次金探子與鏡頭座標
+      if (stage === 'intro' && hasMovementKey(keysPressed.current)) {
+        resumeFlightFromBirdEye();
+        useWorldStore.setState({ stage: 'free-roam', interiorSpace: null, cameraFocusTarget: null });
+        prevModeRef.current = 'free-roam';
+        return;
+      }
+
       const lerpAlpha = 1 - Math.exp(-delta * 3.0);
       camera.position.lerp(desiredPos, lerpAlpha);
       controls.target.lerp(desiredTarget, lerpAlpha);
@@ -541,12 +611,17 @@ export function CameraRig() {
     // 4. 外部自由探索模式（全第三人稱：繞著微中子化身飛翔）
     if (freeRoamResetTick !== prevFreeRoamTickRef.current) {
       prevFreeRoamTickRef.current = freeRoamResetTick;
-      // 置於中庭上方 14m，避免落入 R < 21.5 && y < 4.8 誤判進入人體圖內部空間
-      avatarState.position.set(0, 14, 0);
+      // 點擊「鳥瞰自由探索」：紀錄目前金探子與鏡頭座標，不 reset，僅平滑拉高至鳥瞰視角
+      saveFlightSnapshot();
+      isBirdEyeActiveRef.current = true;
       freeRoamGlideRef.current = true;
     } else if (modeChanged && prevModeRef.current === 'overview') {
-      avatarState.position.set(0, 14, 0);
+      // 從「鳥瞰入口」切到「鳥瞰自由探索」：保留已紀錄的金探子位置，不 reset
+      isBirdEyeActiveRef.current = true;
       freeRoamGlideRef.current = true;
+    } else if (modeChanged && prevModeRef.current === 'corridor') {
+      isBirdEyeActiveRef.current = false;
+      freeRoamGlideRef.current = false;
     }
 
     if (isUserInteracting.current) {
@@ -554,6 +629,7 @@ export function CameraRig() {
     }
 
     if (cameraFocusTarget && !isUserInteracting.current) {
+      isBirdEyeActiveRef.current = false;
       const lerpAlpha = 1 - Math.exp(-delta * 3.5);
       avatarState.position.lerp(desiredTarget, lerpAlpha);
       camera.position.lerp(desiredPos, lerpAlpha);
@@ -564,13 +640,18 @@ export function CameraRig() {
     } else if (freeRoamGlideRef.current) {
       const lerpAlpha = 1 - Math.exp(-delta * 3.8);
       camera.position.lerp(desiredPos, lerpAlpha);
-      controls.target.lerp(avatarState.position, lerpAlpha);
+      controls.target.lerp(desiredTarget, lerpAlpha);
       if (camera.position.distanceTo(desiredPos) < 0.8) {
         freeRoamGlideRef.current = false;
       }
     }
 
     const keys = keysPressed.current;
+    if (isBirdEyeActiveRef.current && hasMovementKey(keys)) {
+      // 玩家結束鳥瞰、再次操作金探子：從上次停留的金探子與鏡頭座標無縫繼續
+      resumeFlightFromBirdEye();
+    }
+
     const speed =
       (keys['ShiftLeft'] || keys['ShiftRight']
         ? config.freeRoamSpeed * config.freeRoamSprintMultiplier
@@ -587,6 +668,7 @@ export function CameraRig() {
 
     if (moveDelta.lengthSq() > 0) {
       freeRoamGlideRef.current = false;
+      isBirdEyeActiveRef.current = false;
       useWorldStore.setState({ cameraFocusTarget: null });
       avatarState.position.add(moveDelta);
       camera.position.add(moveDelta);
@@ -599,6 +681,7 @@ export function CameraRig() {
 
     if (verticalDelta !== 0) {
       freeRoamGlideRef.current = false;
+      isBirdEyeActiveRef.current = false;
       useWorldStore.setState({ cameraFocusTarget: null });
       const clampedAvatarY = Math.max(minAvatarY, avatarState.position.y + verticalDelta);
       const actualDy = clampedAvatarY - avatarState.position.y;
@@ -607,19 +690,22 @@ export function CameraRig() {
       controls.target.y = clampedAvatarY;
     }
 
-    const xzAlpha = 1 - Math.exp(-delta * 14);
-    controls.target.x = THREE.MathUtils.lerp(controls.target.x, avatarState.position.x, xzAlpha);
-    controls.target.z = THREE.MathUtils.lerp(controls.target.z, avatarState.position.z, xzAlpha);
-    if (verticalDelta === 0 && !freeRoamGlideRef.current) {
-      controls.target.y = THREE.MathUtils.lerp(controls.target.y, avatarState.position.y, xzAlpha);
+    // 鳥瞰狀態下維持中心構圖不把鏡頭拉回金探子；正常操作金探子時跟隨金探子
+    if (!isBirdEyeActiveRef.current) {
+      const xzAlpha = 1 - Math.exp(-delta * 14);
+      controls.target.x = THREE.MathUtils.lerp(controls.target.x, avatarState.position.x, xzAlpha);
+      controls.target.z = THREE.MathUtils.lerp(controls.target.z, avatarState.position.z, xzAlpha);
+      if (verticalDelta === 0 && !freeRoamGlideRef.current) {
+        controls.target.y = THREE.MathUtils.lerp(controls.target.y, avatarState.position.y, xzAlpha);
+      }
     }
     if (camera.position.y < minCamY) camera.position.y = minCamY;
 
-    // GTA 式自動進入偵測（改判化身座標；重置飛往鳥瞰期間不觸發）
-    if (!freeRoamGlideRef.current) {
+    // GTA 式自動進入偵測（改判化身座標；鳥瞰與重置飛往期間不觸發）
+    if (!freeRoamGlideRef.current && !isBirdEyeActiveRef.current) {
       const freeR = Math.hypot(avatarState.position.x, avatarState.position.z);
       const freeY = avatarState.position.y;
-      if (freeR < 21.5 && freeY < 4.8 && freeY > -1.0) {
+      if (ENABLE_INTERIOR_MODE && freeR < 21.5 && freeY < 4.8 && freeY > -1.0) {
         prevFreeRRef.current = freeR;
         useWorldStore.getState().enterBodyGraphInteriorAuto();
         prevModeRef.current = currentMode;

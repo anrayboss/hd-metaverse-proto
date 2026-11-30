@@ -221,6 +221,7 @@ function ChannelConduit({
   const config = useSceneConfigStore((s) => s.config);
   const editGateDigits = useSceneConfigStore((s) => s.editGateDigits);
   const bothActive = activeA && activeB;
+  const hasAnyActive = activeA || activeB;
 
   const inactiveColor = isLight ? config.colorChannelInactive : '#334155';
   const activeColor = config.colorChannelActive;
@@ -253,10 +254,18 @@ function ChannelConduit({
   }, [geomA, geomB]);
 
   useFrame((state) => {
-    if (!pulseRef.current) return;
-    const speed = bothActive ? config.channelPulseSpeed : config.channelPulseSpeed * 0.5;
+    if (!pulseRef.current || !hasAnyActive) return;
+    const speed = bothActive ? config.channelPulseSpeed : config.channelPulseSpeed * 0.72;
     const phase = (state.clock.elapsedTime * speed + (gates[0] % 7) * 0.13) % 1;
-    pulseRef.current.position.copy(startPt).addScaledVector(dir, phase * length);
+    if (bothActive) {
+      pulseRef.current.position.copy(startPt).addScaledVector(dir, phase * length);
+    } else if (activeA) {
+      // 僅 Gate A 有定義（尚未形成完整通道）：光點流經 Gate A 所屬半段
+      pulseRef.current.position.copy(startPt).addScaledVector(dir, phase * 0.5 * length);
+    } else {
+      // 僅 Gate B 有定義（尚未形成完整通道）：光點流經 Gate B 所屬半段
+      pulseRef.current.position.copy(startPt).addScaledVector(dir, (1 - phase * 0.5) * length);
+    }
   });
 
   return (
@@ -305,27 +314,29 @@ function ChannelConduit({
         />
       </mesh>
 
-      {/* 能量微中子光點沿通道流動 */}
-      <mesh ref={pulseRef}>
-        <sphereGeometry
-          args={[
-            isInInterior
-              ? config.channelPulseSize * 0.35
-              : bothActive
-                ? config.channelPulseSize
-                : config.channelPulseSize * 0.65,
-            12,
-            12,
-          ]}
-        />
-        <meshStandardMaterial
-          color={bothActive ? '#fef08a' : isLight ? '#38bdf8' : '#7dd3fc'}
-          emissive={bothActive ? '#f59e0b' : '#0ea5e9'}
-          emissiveIntensity={bothActive ? 1.8 : 0.9}
-          transparent
-          opacity={bothActive ? 0.95 : 0.75}
-        />
-      </mesh>
+      {/* 能量微中子光點：流經所有有定義的閘門（完整通道走全程、單邊定義閘門走該閘門半段） */}
+      {hasAnyActive && (
+        <mesh ref={pulseRef}>
+          <sphereGeometry
+            args={[
+              isInInterior
+                ? config.channelPulseSize * 0.35
+                : bothActive
+                  ? config.channelPulseSize
+                  : config.channelPulseSize * 0.8,
+              12,
+              12,
+            ]}
+          />
+          <meshStandardMaterial
+            color={bothActive ? '#fef08a' : '#fde68a'}
+            emissive="#f59e0b"
+            emissiveIntensity={bothActive ? 1.8 : 1.35}
+            transparent
+            opacity={bothActive ? 0.95 : 0.88}
+          />
+        </mesh>
+      )}
     </group>
   );
 }
@@ -891,15 +902,16 @@ function SplineAtriumBodyGraph({
           m.metalness = isDef ? 0.12 : 0;
           m.roughness = isDef ? 0.45 : 0.65;
           m.side = THREE.DoubleSide;
-          m.transparent = isInInterior;
-          m.opacity = isInInterior ? config.centerInteriorOpacity : 1;
+          // 人體圖中心即使在室內模式亦維持 0% 透明度（完全不透明）
+          m.transparent = false;
+          m.opacity = 1;
           m.needsUpdate = true;
         } else if ('color' in m && (m as THREE.MeshBasicMaterial).color instanceof THREE.Color) {
           const basic = m as THREE.MeshBasicMaterial;
           basic.color.set(isDef ? defColor : '#ffffff');
           basic.side = THREE.DoubleSide;
-          basic.transparent = isInInterior;
-          basic.opacity = isInInterior ? config.centerInteriorOpacity : 1;
+          basic.transparent = false;
+          basic.opacity = 1;
           basic.needsUpdate = true;
         }
       }
@@ -1141,11 +1153,13 @@ function SplineAtriumBodyGraph({
         const rootDz = config.rootSideChannelOffsetZ ?? 0;
         const throatDz = config.throatTopChannelOffsetZ ?? 0;
         const gate55Dz = config.gate55ChannelOffsetZ ?? 0;
+        const gate28Dz = config.gate28ChannelOffsetZ ?? 0;
         const shiftEndpoint = (gateNum: number, pt: THREE.Vector3) => {
           let dz = 0;
           if (ROOT_SIDE_SHIFT_GATES.has(gateNum)) dz += rootDz;
           if (THROAT_TOP_SHIFT_GATES.has(gateNum)) dz += throatDz;
           if (gateNum === 55) dz += gate55Dz;
+          if (gateNum === 28) dz += gate28Dz;
           return dz !== 0 ? new THREE.Vector3(pt.x, pt.y, pt.z + dz) : pt;
         };
         const shiftedS = shiftEndpoint(ch.gates[0], rawS);

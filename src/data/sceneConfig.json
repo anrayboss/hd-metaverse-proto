@@ -29,8 +29,8 @@
   "centerWallOutset": 0.06,
   "bodyGraphGateNumSize": 0.58,
   "bodyGraphGateExtrude": 0.22,
-  "channelRadius": 0.15,
-  "channelActiveRadius": 0.15000000000000002,
+  "channelRadius": 0.2,
+  "channelActiveRadius": 0.20000000000000004,
   "channelInsideRadius": 0.2,
   "channelPulseSize": 0.28,
   "channelPulseSpeed": 0.55,
@@ -54,7 +54,7 @@
   "freeRoamSprintMultiplier": 1.85,
   "interiorFlySpeed": 3.4,
   "interiorSprintSpeed": 7.5,
-  "idleTimeoutSec": 20,
+  "idleTimeoutSec": 60,
   "idleOrbitSpeed": 0.12,
   "idleVerticalSpeed": 0.24,
   "idleVerticalAmp": 0.34,
@@ -330,5 +330,6 @@
       -0.208,
       0.321
     ]
-  }
+  },
+  "gate55ChannelOffsetZ": -0.15000000000000002
 }
