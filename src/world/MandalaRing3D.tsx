@@ -340,31 +340,32 @@ const CENTER_NAME_TO_ID: Record<string, CenterId> = {
   center_root: 'root',
 };
 
-/** 對齊 MD data.md L4-L14 之九中心英文名稱（name-EN） */
+/** 對齊 MD data.md L4-L14 之九中心英文名稱（情緒中心改為 Solar Plexus 換行） */
 const CENTER_NAME_EN: Record<CenterId, string> = {
   head: 'Head',
   ajna: 'Ajna',
   throat: 'Throat',
   g: 'Self',
   ego: 'Heart',
-  solar: 'Emotion',
+  solar: 'Solar\nPlexus',
   spleen: 'Spleen',
   sacral: 'Sacral',
   root: 'Root',
 };
 
-const CENTER_TOP_LABEL_TEX_CACHE = new Map<string, THREE.CanvasTexture>();
-const CENTER_LABEL_ASPECT = 192 / 512;
+const TRIANGLE_CENTER_IDS = new Set<CenterId>(['head', 'ajna', 'ego', 'solar', 'spleen']);
+const CENTER_SIDE_LABEL_TEX_CACHE = new Map<string, THREE.CanvasTexture>();
+const CENTER_LABEL_ASPECT = 256 / 512;
 const CENTER_LABEL_CAM_FWD = new THREE.Vector3();
 const CENTER_LABEL_CAM_RIGHT = new THREE.Vector3();
 const CENTER_LABEL_WORLD_UP = new THREE.Vector3(0, 1, 0);
 
-function getCenterTopLabelTexture(label: string): THREE.CanvasTexture {
-  const cached = CENTER_TOP_LABEL_TEX_CACHE.get(label);
+function getCenterSideLabelTexture(label: string): THREE.CanvasTexture {
+  const cached = CENTER_SIDE_LABEL_TEX_CACHE.get(label);
   if (cached) return cached;
 
   const w = 512;
-  const h = 192;
+  const h = 256;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -375,29 +376,165 @@ function getCenterTopLabelTexture(label: string): THREE.CanvasTexture {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const fontFamily = '"Georgia", "Times New Roman", "Noto Serif", serif';
-    let fontPx = 116;
-    ctx.font = `700 ${fontPx}px ${fontFamily}`;
+    const lines = label.split('\n');
     const maxW = w * 0.92;
-    const measured = ctx.measureText(label).width;
-    if (measured > maxW && measured > 0) {
-      fontPx = Math.max(44, Math.floor((fontPx * maxW) / measured));
+
+    let fontPx = lines.length > 1 ? 104 : 138;
+    ctx.font = `700 ${fontPx}px ${fontFamily}`;
+    const widest = Math.max(...lines.map((ln) => ctx.measureText(ln).width), 1);
+    if (widest > maxW) {
+      fontPx = Math.max(40, Math.floor((fontPx * maxW) / widest));
       ctx.font = `700 ${fontPx}px ${fontFamily}`;
     }
-    ctx.fillText(label, w / 2, h / 2 + 4);
+
+    if (lines.length === 1) {
+      ctx.fillText(lines[0], w / 2, h / 2 + 4);
+    } else {
+      const lineStep = fontPx * 1.08;
+      const startY = h / 2 - ((lines.length - 1) * lineStep) / 2 + 2;
+      lines.forEach((ln, idx) => {
+        ctx.fillText(ln, w / 2, startY + idx * lineStep);
+      });
+    }
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 16;
   tex.needsUpdate = true;
-  CENTER_TOP_LABEL_TEX_CACHE.set(label, tex);
+  CENTER_SIDE_LABEL_TEX_CACHE.set(label, tex);
   return tex;
+}
+
+interface CenterSideFaceMeta {
+  pos: [number, number, number];
+  rotY: number;
+  width: number;
+  height: number;
 }
 
 interface CenterMarkerGeomMeta {
   geometry: THREE.BufferGeometry;
-  topY: number;
-  surfaceSize: number;
+  sideFaces: CenterSideFaceMeta[];
+}
+
+/**
+ * 從已置中並正規化的中心 GLB 幾何中，自動聚類垂直側面三角面，
+ * 精準求出每個平坦側面的正中央座標、外法線朝向與寬高，供側面標籤零偏移貼合。
+ */
+function extractCenterSideFaces(
+  geom: THREE.BufferGeometry,
+  expectedSides: number
+): CenterSideFaceMeta[] {
+  const posAttr = geom.getAttribute('position') as THREE.BufferAttribute | undefined;
+  if (!posAttr) return [];
+
+  const index = geom.getIndex();
+  const triCount = index ? Math.floor(index.count / 3) : Math.floor(posAttr.count / 3);
+  const v0 = new THREE.Vector3();
+  const v1 = new THREE.Vector3();
+  const v2 = new THREE.Vector3();
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+  const n = new THREE.Vector3();
+
+  interface SideCluster {
+    sumNx: number;
+    sumNz: number;
+    area: number;
+    verts: THREE.Vector3[];
+  }
+  const clusters: SideCluster[] = [];
+  const MERGE_COS = Math.cos((18 * Math.PI) / 180);
+
+  for (let i = 0; i < triCount; i++) {
+    const i0 = index ? index.getX(i * 3) : i * 3;
+    const i1 = index ? index.getX(i * 3 + 1) : i * 3 + 1;
+    const i2 = index ? index.getX(i * 3 + 2) : i * 3 + 2;
+    v0.fromBufferAttribute(posAttr, i0);
+    v1.fromBufferAttribute(posAttr, i1);
+    v2.fromBufferAttribute(posAttr, i2);
+
+    e1.subVectors(v1, v0);
+    e2.subVectors(v2, v0);
+    n.crossVectors(e1, e2);
+    const area2 = n.length();
+    if (area2 < 1e-6) continue;
+    n.divideScalar(area2);
+
+    // 僅取近垂直的側面（排除頂面與底面）
+    if (Math.abs(n.y) > 0.28) continue;
+
+    // 確保法線朝外（與面心向量同向）
+    const cx = (v0.x + v1.x + v2.x) / 3;
+    const cz = (v0.z + v1.z + v2.z) / 3;
+    let nx = n.x;
+    let nz = n.z;
+    const hLen = Math.hypot(nx, nz);
+    if (hLen < 1e-5) continue;
+    nx /= hLen;
+    nz /= hLen;
+    if (nx * cx + nz * cz < 0) {
+      nx = -nx;
+      nz = -nz;
+    }
+
+    const triArea = area2 * 0.5;
+    let matched: SideCluster | null = null;
+    for (const c of clusters) {
+      const cLen = Math.hypot(c.sumNx, c.sumNz) || 1;
+      const dot = (c.sumNx / cLen) * nx + (c.sumNz / cLen) * nz;
+      if (dot >= MERGE_COS) {
+        matched = c;
+        break;
+      }
+    }
+    if (!matched) {
+      matched = { sumNx: 0, sumNz: 0, area: 0, verts: [] };
+      clusters.push(matched);
+    }
+    matched.sumNx += nx * triArea;
+    matched.sumNz += nz * triArea;
+    matched.area += triArea;
+    matched.verts.push(v0.clone(), v1.clone(), v2.clone());
+  }
+
+  clusters.sort((a, b) => b.area - a.area);
+  const picked = clusters.slice(0, expectedSides);
+
+  return picked.map((c) => {
+    const nLen = Math.hypot(c.sumNx, c.sumNz) || 1;
+    const nx = c.sumNx / nLen;
+    const nz = c.sumNz / nLen;
+    // 水平切線向量（與外法線垂直）
+    const tx = -nz;
+    const tz = nx;
+
+    let maxN = -Infinity;
+    let minT = Infinity;
+    let maxT = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const v of c.verts) {
+      const pn = v.x * nx + v.z * nz;
+      const pt = v.x * tx + v.z * tz;
+      if (pn > maxN) maxN = pn;
+      if (pt < minT) minT = pt;
+      if (pt > maxT) maxT = pt;
+      if (v.y < minY) minY = v.y;
+      if (v.y > maxY) maxY = v.y;
+    }
+
+    const midT = (minT + maxT) * 0.5;
+    const midY = (minY + maxY) * 0.5;
+    const outDist = maxN + 0.022;
+    return {
+      pos: [nx * outDist + tx * midT, midY, nz * outDist + tz * midT],
+      rotY: Math.atan2(nx, nz),
+      width: Math.max(0.5, maxT - minT),
+      height: Math.max(0.35, maxY - minY),
+    };
+  });
 }
 
 /** 旋風之環、奇蹟之環、啟迪者之環：雙圓球中間以短 bar 連接 */
@@ -443,19 +580,14 @@ function CenterMiniMarker({
   labelScale: number;
   customGeomMeta?: CenterMarkerGeomMeta;
 }) {
-  const labelMeshRef = useRef<THREE.Mesh>(null);
+  const markerGroupRef = useRef<THREE.Group>(null);
   const labelEn = CENTER_NAME_EN[centerId];
-  const labelTex = useMemo(() => getCenterTopLabelTexture(labelEn), [labelEn]);
-
-  const topY = (customGeomMeta ? customGeomMeta.topY : 0.52) + 0.03;
-  const surfaceSize = customGeomMeta ? customGeomMeta.surfaceSize : 1.65;
-  const planeW = surfaceSize * labelScale;
-  const planeH = planeW * CENTER_LABEL_ASPECT;
+  const labelTex = useMemo(() => getCenterSideLabelTexture(labelEn), [labelEn]);
 
   useFrame(({ camera }) => {
-    const mesh = labelMeshRef.current;
-    if (!mesh) return;
-    // 水平貼合中心頂面，並隨鏡頭水平方位角即時旋轉保持正向閱讀（含正上方 90° 俯視）
+    const grp = markerGroupRef.current;
+    if (!grp) return;
+    // 外環立體中心水平跟隨鏡頭方位角旋轉（含正上方 90° 俯視）
     camera.getWorldDirection(CENTER_LABEL_CAM_FWD);
     CENTER_LABEL_CAM_FWD.y = 0;
     if (CENTER_LABEL_CAM_FWD.lengthSq() < 1e-4) {
@@ -468,8 +600,7 @@ function CenterMiniMarker({
       CENTER_LABEL_CAM_FWD.normalize();
     }
     CENTER_LABEL_CAM_RIGHT.crossVectors(CENTER_LABEL_CAM_FWD, CENTER_LABEL_WORLD_UP).normalize();
-    const zRot = Math.atan2(-CENTER_LABEL_CAM_RIGHT.z, CENTER_LABEL_CAM_RIGHT.x);
-    mesh.rotation.set(-Math.PI / 2, 0, zRot);
+    grp.rotation.y = Math.atan2(-CENTER_LABEL_CAM_RIGHT.z, CENTER_LABEL_CAM_RIGHT.x);
   });
 
   const rotZ =
@@ -481,10 +612,11 @@ function CenterMiniMarker({
           ? -Math.PI / 2
           : 0;
 
+  const sideFaces = customGeomMeta?.sideFaces ?? [];
+
   return (
-    <group position={position} scale={scale}>
+    <group ref={markerGroupRef} position={position} scale={scale}>
       {customGeomMeta ? (
-        // 直接水平平移 bodygraph.glb 裡的原始中心模型，完全保留姿態與朝向
         <mesh geometry={customGeomMeta.geometry}>
           <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.28} />
         </mesh>
@@ -501,22 +633,35 @@ function CenterMiniMarker({
         </mesh>
       )}
 
-      {/* 正上方表面黑色襯線體英文名稱（水平貼合、隨鏡頭旋轉） */}
-      <mesh ref={labelMeshRef} position={[0, topY, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={10}>
-        <planeGeometry args={[planeW, planeH]} />
-        <meshBasicMaterial
-          map={labelTex}
-          transparent
-          alphaTest={0.05}
-          depthTest
-          depthWrite={false}
-          polygonOffset
-          polygonOffsetFactor={-2}
-          polygonOffsetUnits={-2}
-          side={THREE.DoubleSide}
-          toneMapped={false}
-        />
-      </mesh>
+      {/* 每個側面的正中央：黑色襯線體英文標籤 */}
+      {sideFaces.map((face, idx) => {
+        const targetW = face.width * labelScale;
+        const maxWByHeight = (face.height * 0.96 * Math.max(1, labelScale)) / CENTER_LABEL_ASPECT;
+        const planeW = Math.min(targetW, maxWByHeight);
+        const planeH = planeW * CENTER_LABEL_ASPECT;
+        return (
+          <mesh
+            key={idx}
+            position={face.pos}
+            rotation={[0, face.rotY, 0]}
+            renderOrder={10}
+          >
+            <planeGeometry args={[planeW, planeH]} />
+            <meshBasicMaterial
+              map={labelTex}
+              transparent
+              alphaTest={0.05}
+              depthTest
+              depthWrite={false}
+              polygonOffset
+              polygonOffsetFactor={-2}
+              polygonOffsetUnits={-2}
+              side={THREE.DoubleSide}
+              toneMapped={false}
+            />
+          </mesh>
+        );
+      })}
     </group>
   );
 }
@@ -779,7 +924,7 @@ export function MandalaRing3D() {
 
   const centerMap = useMemo(() => Object.fromEntries(CENTERS.map((c) => [c.id, c])), []);
 
-  // 從 bodygraph.glb 抽取 9 個中心模型幾何與頂面高度／表面寬度
+  // 從 bodygraph.glb 抽取 9 個中心模型幾何與各側面正中央資訊
   const { scene: bodyGraphScene } = useGLTF(BODYGRAPH_GLB_URL);
   const centerGeometries = useMemo(() => {
     bodyGraphScene.updateMatrixWorld(true);
@@ -791,12 +936,10 @@ export function MandalaRing3D() {
       const cid = CENTER_NAME_TO_ID[mesh.name.toLowerCase()];
       if (!cid || map[cid]) return;
       const geom = mesh.geometry.clone();
-      // 只套用該物件在 GLB 中的真實世界旋轉（不含額外翻轉），直接水平平移擺上中心圈
+      // 只套用該物件在 GLB 中的真實世界旋轉（不含額外翻轉）
       rotMat.extractRotation(mesh.matrixWorld);
       geom.applyMatrix4(rotMat);
       geom.computeBoundingBox();
-      let topY = 0.5;
-      let surfaceSize = 1.65;
       if (geom.boundingBox) {
         const size = new THREE.Vector3();
         const center = new THREE.Vector3();
@@ -806,10 +949,10 @@ export function MandalaRing3D() {
         const maxDim = Math.max(size.x, size.y, size.z, 0.001);
         const normScale = 2.1 / maxDim;
         geom.scale(normScale, normScale, normScale);
-        topY = (size.y * normScale) / 2;
-        surfaceSize = Math.max(1.1, Math.min(size.x, size.z) * normScale);
       }
-      map[cid] = { geometry: geom, topY, surfaceSize };
+      const expectedSides = TRIANGLE_CENTER_IDS.has(cid) ? 3 : 4;
+      const sideFaces = extractCenterSideFaces(geom, expectedSides);
+      map[cid] = { geometry: geom, sideFaces };
     });
     return map;
   }, [bodyGraphScene]);

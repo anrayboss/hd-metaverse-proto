@@ -1864,13 +1864,20 @@ body,
 
 .studio-leva-dock__studio-wrap {
   width: 100%;
+  position: relative;
 }
 
-/* 調參面板最上方釘選工具列（顯示尺規 + 存檔 + 重設，捲動時固定於最上方） */
+.studio-leva-dock__studio-wrap > div:not(.studio-pinned-bar) {
+  position: relative;
+  z-index: 1;
+}
+
+/* 調參面板最上方釘選工具列（顯示尺規 + 存檔 + 重設，捲動時固定於最上方且層級高於 Leva 內部元素） */
 .studio-pinned-bar {
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: 2000;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1879,7 +1886,7 @@ body,
   border-radius: 10px;
   background: #181c20;
   border: 1px solid rgba(148, 163, 184, 0.24);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38);
   color: #e2e8f0;
   font-family: 'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', sans-serif;
 }
