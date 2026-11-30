@@ -588,36 +588,32 @@ const DNA_BASE_COLORS: Record<string, string> = {
   U: '#5D6B4D',
 };
 
-const DNA_BASE_TEX_CACHE = new Map<string, THREE.CanvasTexture>();
+const DNA_SINGLE_BASE_TEX_CACHE = new Map<string, THREE.CanvasTexture>();
 
-function getDnaBaseTexture(bases: string): THREE.CanvasTexture {
-  const cached = DNA_BASE_TEX_CACHE.get(bases);
+function getSingleDnaBaseTexture(ch: string): THREE.CanvasTexture {
+  const key = ch.toUpperCase();
+  const cached = DNA_SINGLE_BASE_TEX_CACHE.get(key);
   if (cached) return cached;
 
-  const w = 256;
-  const h = 96;
+  const size = 128;
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.clearRect(0, 0, w, h);
-    ctx.font = '800 68px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = DNA_BASE_COLORS[key] ?? '#334155';
+    ctx.font = '800 88px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const chars = bases.toUpperCase().split('');
-    const step = w / Math.max(chars.length, 1);
-    chars.forEach((ch, idx) => {
-      ctx.fillStyle = DNA_BASE_COLORS[ch] ?? '#334155';
-      ctx.fillText(ch, step * (idx + 0.5), h / 2 + 3);
-    });
+    ctx.fillText(key, size / 2, size / 2 + 4);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 16;
   tex.needsUpdate = true;
-  DNA_BASE_TEX_CACHE.set(bases, tex);
+  DNA_SINGLE_BASE_TEX_CACHE.set(key, tex);
   return tex;
 }
 
@@ -814,7 +810,6 @@ function GateHexagram({
   onEnterCorridor,
 }: GateHexagramProps) {
   const portalRingRef = useRef<THREE.Mesh>(null);
-  const hexNumGroupRef = useRef<THREE.Group>(null);
   const ringNumGroupRef = useRef<THREE.Group>(null);
   const [hovered, setHovered] = useState(false);
 
@@ -822,19 +817,17 @@ function GateHexagram({
   const sinA = Math.sin(gate.angleRad);
 
   const hexPos: [number, number, number] = [cosA * RING_RADII.hexagram, hexagramBaseY, sinA * RING_RADII.hexagram];
-  const basePos: [number, number, number] = [cosA * RING_RADII.base, baseTextY, sinA * RING_RADII.base];
   const numPos: [number, number, number] = [cosA * RING_RADII.gateNumber, gateRingNumberY, sinA * RING_RADII.gateNumber];
   const centerPos: [number, number, number] = [cosA * RING_RADII.centerBlock, centerMarkerY, sinA * RING_RADII.centerBlock];
   const codonPos: [number, number, number] = [cosA * RING_RADII.codonToken, codonTokenY, sinA * RING_RADII.codonToken];
 
-  const baseTex = useMemo(() => getDnaBaseTexture(gate.bases), [gate.bases]);
-  const basePlaneH = baseTextSize * 1.45;
-  const basePlaneW = basePlaneH * (256 / 96);
+  // DNA 三鹼基（第 1 碼最內圈、第 2 碼中圈、第 3 碼最外圈，沿半徑放射狀三圈排列）
+  const baseChars = useMemo(() => gate.bases.toUpperCase().split(''), [gate.bases]);
+  const baseTileSize = baseTextSize * 1.45;
+  const baseRingStep = Math.max(1.55, baseTextSize * 1.65);
 
   // 放射狀旋轉：+Z 朝向外側（鹼基）、-Z 朝向圓心（下卦）
   const hexRadialRotY = -gate.angleRad + Math.PI / 2;
-  // 鹼基文字放射狀旋轉：文字頂部朝向外側、不跟隨鏡頭
-  const baseRadialRotY = -gate.angleRad - Math.PI / 2;
 
   const accentColor = isRedSun
     ? '#dc2626'
@@ -852,12 +845,8 @@ function GateHexagram({
     if (portalRingRef.current) {
       portalRingRef.current.rotation.z = state.clock.elapsedTime * (isRedSun ? 0.65 : -0.65);
     }
-    const zRot = getCameraHorizontalTextZRot(state.camera);
-    if (hexNumGroupRef.current) {
-      hexNumGroupRef.current.rotation.set(-Math.PI / 2, 0, zRot);
-    }
     if (ringNumGroupRef.current) {
-      ringNumGroupRef.current.rotation.set(-Math.PI / 2, 0, zRot);
+      ringNumGroupRef.current.rotation.set(-Math.PI / 2, 0, getCameraHorizontalTextZRot(state.camera));
     }
   });
 
@@ -939,37 +928,30 @@ function GateHexagram({
             </group>
           )}
         </group>
+      </group>
 
-        {/* 卦象上方閘門數字（改為平面但保持跟隨鏡頭水平旋轉） */}
-        <group ref={hexNumGroupRef} position={[0, gateNumberY, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <Text
-            fontSize={isSpecial ? gateNumberSize * 1.37 : hovered || isSelected ? gateNumberSize * 1.22 : gateNumberSize}
-            color={isSpecial ? accentColor : hovered || isSelected ? '#0284c7' : isLight ? '#0f172a' : '#f8fafc'}
-            outlineWidth={0.09}
-            outlineColor={isLight ? '#ffffff' : '#05070e'}
-            anchorX="center"
-            anchorY="middle"
-            fontWeight={700}
+      {/* 第 1 層（最外三圈）：DNA 鹼基 A/C/G/U（第 1 碼最內圈 → 第 3 碼最外圈，平面放射狀三圈、不跟隨鏡頭） */}
+      {baseChars.map((ch, idx) => {
+        const r = RING_RADII.base + idx * baseRingStep;
+        return (
+          <mesh
+            key={`base-${idx}`}
+            position={[cosA * r, baseTextY, sinA * r]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            renderOrder={5}
           >
-            {String(gate.gate)}
-          </Text>
-        </group>
-      </group>
-
-      {/* 第 1 層（最外圈）：DNA 鹼基 A/C/G/U（平面、套用截圖色碼、放射狀排列、不跟隨鏡頭） */}
-      <group position={basePos} rotation={[0, baseRadialRotY, 0]}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={5}>
-          <planeGeometry args={[basePlaneW, basePlaneH]} />
-          <meshBasicMaterial
-            map={baseTex}
-            transparent
-            alphaTest={0.05}
-            depthWrite={false}
-            side={THREE.DoubleSide}
-            toneMapped={false}
-          />
-        </mesh>
-      </group>
+            <planeGeometry args={[baseTileSize, baseTileSize]} />
+            <meshBasicMaterial
+              map={getSingleDnaBaseTexture(ch)}
+              transparent
+              alphaTest={0.05}
+              depthWrite={false}
+              side={THREE.DoubleSide}
+              toneMapped={false}
+            />
+          </mesh>
+        );
+      })}
 
       {/* 第 4 層：64 閘門數字環（改為平面但保持跟隨鏡頭水平旋轉） */}
       <group ref={ringNumGroupRef} position={numPos} rotation={[-Math.PI / 2, 0, 0]}>
