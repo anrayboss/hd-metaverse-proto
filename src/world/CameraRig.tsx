@@ -180,9 +180,14 @@ export function CameraRig() {
 
     if (cameraFocusTarget && stage === 'free-roam') {
       const targetVec = new THREE.Vector3(...cameraFocusTarget);
+      const localFromMandala = new THREE.Vector3(
+        targetVec.x,
+        targetVec.y,
+        targetVec.z - mandalaCenterZ
+      );
       const outDir =
-        targetVec.length() > 6
-          ? targetVec.clone().normalize()
+        localFromMandala.length() > 6
+          ? localFromMandala.clone().normalize()
           : new THREE.Vector3(0, 0.15, 1).normalize();
       const avatarFocus = targetVec.clone().add(outDir.clone().multiplyScalar(5.5));
       avatarFocus.y += 1.6;

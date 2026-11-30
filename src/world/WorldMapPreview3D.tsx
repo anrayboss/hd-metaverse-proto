@@ -92,6 +92,7 @@ function GroundPreviewLabel({
 export function WorldMapPreview3D() {
   const theme = useWorldStore((s) => s.theme);
   const config = useSceneConfigStore((s) => s.config);
+  const showWorldMapPreview = useSceneConfigStore((s) => s.showWorldMapPreview);
   const isLight = theme === 'light';
 
   const mapR = config.worldMapRadius;
@@ -179,7 +180,7 @@ export function WorldMapPreview3D() {
     };
   }, [outerGeom, plazaGeom, sectorsGeom, axesGeom]);
 
-  if (opacity <= 0.005) return null;
+  if (!showWorldMapPreview || opacity <= 0.005) return null;
 
   const mainColor = isLight ? '#64748b' : '#475569';
   const accentColor = isLight ? '#d97706' : '#f59e0b';

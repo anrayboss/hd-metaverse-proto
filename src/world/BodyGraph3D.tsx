@@ -14,6 +14,7 @@ import {
 import { VariableArrow, ViewMode } from '../engine/hdCalculator';
 import { useWorldStore, VariableDetailLevel } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
+import { getMandalaCenterZ } from './WorldMapPreview3D';
 
 const BODYGRAPH_GLB_URL = '/models/bodygraph.glb';
 
@@ -1063,10 +1064,12 @@ function SplineAtriumBodyGraph({
     return branches;
   }, [gatePositions, activeGates]);
 
+  const mandalaCenterZ = getMandalaCenterZ(config.worldMapRadius);
+
   const toWorldTuple = (v: THREE.Vector3): [number, number, number] => [
     v.x * config.bodyGraphScale,
     v.y * config.bodyGraphScale + yOffset + 0.12,
-    v.z * config.bodyGraphScale,
+    v.z * config.bodyGraphScale + mandalaCenterZ,
   ];
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
@@ -1077,7 +1080,7 @@ function SplineAtriumBodyGraph({
     if (gateNum !== undefined) {
       e.stopPropagation();
       const pos = gatePositions[gateNum];
-      onSelectGate(gateNum, pos ? toWorldTuple(pos) : [0, yOffset + 0.5, 0]);
+      onSelectGate(gateNum, pos ? toWorldTuple(pos) : [0, yOffset + 0.5, mandalaCenterZ]);
       return;
     }
     const centerId = target.userData.centerId as CenterId | undefined;
@@ -1087,7 +1090,7 @@ function SplineAtriumBodyGraph({
       const pos = centerPositions[centerId];
       onSelectCenter(
         info,
-        pos ? toWorldTuple(pos) : [info.flatPos[0], yOffset + 0.5, info.flatPos[1]]
+        pos ? toWorldTuple(pos) : [info.flatPos[0], yOffset + 0.5, info.flatPos[1] + mandalaCenterZ]
       );
     }
   };
@@ -1499,7 +1502,13 @@ export function BodyGraph3D() {
               center={center}
               isDefined={chart.definedCenters.includes(center.id)}
               isSelected={selected?.type === 'center' && selected.centerId === center.id}
-              onSelect={() => selectCenter(center.id, center.position)}
+              onSelect={() =>
+                selectCenter(center.id, [
+                  center.position[0],
+                  center.position[1],
+                  center.position[2] + getMandalaCenterZ(config.worldMapRadius),
+                ])
+              }
             />
           ))}
 

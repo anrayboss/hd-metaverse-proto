@@ -271,6 +271,8 @@ export function SceneStudioPanel() {
   const setConfig = useSceneConfigStore((s) => s.setConfig);
   const showRuler = useSceneConfigStore((s) => s.showRuler);
   const setShowRuler = useSceneConfigStore((s) => s.setShowRuler);
+  const showWorldMapPreview = useSceneConfigStore((s) => s.showWorldMapPreview);
+  const toggleWorldMapPreview = useSceneConfigStore((s) => s.toggleWorldMapPreview);
   const hoveredRuler = useSceneConfigStore((s) => s.hoveredRuler);
   const saveToLocalFile = useSceneConfigStore((s) => s.saveToLocalFile);
   const saveStatus = useSceneConfigStore((s) => s.saveStatus);
@@ -389,6 +391,9 @@ export function SceneStudioPanel() {
       ),
       '開放世界地圖預覽': folder(
         {
+          '🗺️ 切換大地圖預覽／隱藏': button(() => {
+            useSceneConfigStore.getState().toggleWorldMapPreview();
+          }),
           worldMapRadius: numCtrl('worldMapRadius'),
           worldMapLineOpacity: numCtrl('worldMapLineOpacity'),
         },
@@ -709,6 +714,14 @@ export function SceneStudioPanel() {
                         onChange={(e) => setShowRuler(e.target.checked)}
                       />
                     </label>
+                    <button
+                      type="button"
+                      className="studio-pinned-bar__btn studio-pinned-bar__btn--reset"
+                      style={{ width: '100%' }}
+                      onClick={toggleWorldMapPreview}
+                    >
+                      {showWorldMapPreview ? '🗺️ 隱藏大地圖預覽' : '🗺️ 顯示大地圖預覽'}
+                    </button>
                     <div className="studio-pinned-bar__btns">
                       <button
                         type="button"

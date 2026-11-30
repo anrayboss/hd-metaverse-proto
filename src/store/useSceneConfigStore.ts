@@ -127,12 +127,15 @@ interface SceneConfigState {
   config: SceneConfig;
   savedConfig: SceneConfig;
   showRuler: boolean;
+  showWorldMapPreview: boolean;
   hoveredRuler: HoveredRulerInfo | null;
   editGateDigits: boolean;
   isDraggingGateDigit: boolean;
   saveStatus: string;
   setConfig: (partial: Partial<SceneConfig>) => void;
   setShowRuler: (show: boolean) => void;
+  setShowWorldMapPreview: (show: boolean) => void;
+  toggleWorldMapPreview: () => void;
   setHoveredRuler: (info: HoveredRulerInfo | null) => void;
   setEditGateDigits: (enabled: boolean) => void;
   setIsDraggingGateDigit: (dragging: boolean) => void;
@@ -161,6 +164,7 @@ export const useSceneConfigStore = create<SceneConfigState>((set, get) => ({
   config: { ...DEFAULT_SCENE_CONFIG, gateDigitOffsets: { ...DEFAULT_SCENE_CONFIG.gateDigitOffsets } },
   savedConfig: { ...DEFAULT_SCENE_CONFIG, gateDigitOffsets: { ...DEFAULT_SCENE_CONFIG.gateDigitOffsets } },
   showRuler: false,
+  showWorldMapPreview: true,
   hoveredRuler: null,
   editGateDigits: false,
   isDraggingGateDigit: false,
@@ -172,6 +176,10 @@ export const useSceneConfigStore = create<SceneConfigState>((set, get) => ({
     })),
 
   setShowRuler: (showRuler) => set({ showRuler, hoveredRuler: showRuler ? get().hoveredRuler : null }),
+
+  setShowWorldMapPreview: (showWorldMapPreview) => set({ showWorldMapPreview }),
+
+  toggleWorldMapPreview: () => set((state) => ({ showWorldMapPreview: !state.showWorldMapPreview })),
 
   setHoveredRuler: (hoveredRuler) => set({ hoveredRuler }),
 
