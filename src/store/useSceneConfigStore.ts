@@ -111,6 +111,7 @@ export interface SceneConfig {
 export interface HoveredRulerInfo {
   name: string;
   size: [number, number, number];
+  position: [number, number, number];
   clientX: number;
   clientY: number;
 }

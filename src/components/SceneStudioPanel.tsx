@@ -767,8 +767,8 @@ export function SceneStudioPanel() {
           className="ruler-badge"
           style={{
             position: 'fixed',
-            left: Math.min(window.innerWidth - 260, hoveredRuler.clientX + 16),
-            top: Math.min(window.innerHeight - 64, hoveredRuler.clientY + 16),
+            left: Math.min(window.innerWidth - 280, hoveredRuler.clientX + 16),
+            top: Math.min(window.innerHeight - 86, hoveredRuler.clientY + 16),
             pointerEvents: 'none',
             zIndex: 9998,
           }}
@@ -777,6 +777,10 @@ export function SceneStudioPanel() {
           <div className="ruler-badge__dims">
             長(X) {hoveredRuler.size[0].toFixed(2)}m · 高(Y) {hoveredRuler.size[1].toFixed(2)}m · 深(Z){' '}
             {hoveredRuler.size[2].toFixed(2)}m
+          </div>
+          <div className="ruler-badge__dims">
+            座標 X {hoveredRuler.position[0].toFixed(2)} · Y {hoveredRuler.position[1].toFixed(2)} · Z{' '}
+            {hoveredRuler.position[2].toFixed(2)}
           </div>
         </div>
       )}

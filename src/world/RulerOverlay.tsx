@@ -73,13 +73,15 @@ export function RulerOverlay() {
       box.getCenter(centerVec);
 
       const dims: [number, number, number] = [sizeVec.x, sizeVec.y, sizeVec.z];
+      const pos: [number, number, number] = [centerVec.x, centerVec.y, centerVec.z];
       setBoxState({
-        center: [centerVec.x, centerVec.y, centerVec.z],
+        center: pos,
         size: dims,
       });
       setHoveredRuler({
         name: found.name || found.parent?.name || '3D 物件',
         size: dims,
+        position: pos,
         clientX: e.clientX,
         clientY: e.clientY,
       });
