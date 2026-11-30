@@ -49,8 +49,9 @@ export function CameraRig() {
   const prevFreeRRef = useRef<number | null>(null);
   const corridorGlideRef = useRef(false);
   const freeRoamGlideRef = useRef(false);
-  // 點擊上方鳥瞰按鈕時紀錄金探子與鏡頭座標（不 reset），待玩家再次操作金探子時無縫還原繼續
+  // 點擊上方鳥瞰按鈕時紀錄金探子與鏡頭座標（不 reset），待玩家再次操作金探子時平滑還原繼續
   const isBirdEyeActiveRef = useRef(true);
+  const resumingFlightRef = useRef(false);
   const savedFlightRef = useRef<{
     hasSaved: boolean;
     avatarPos: THREE.Vector3;
@@ -572,21 +573,23 @@ export function CameraRig() {
       if (savedFlightRef.current.hasSaved) {
         avatarState.position.copy(savedFlightRef.current.avatarPos);
         avatarState.heading = savedFlightRef.current.avatarHeading;
-        camera.position.copy(savedFlightRef.current.camPos);
-        controls.target.copy(savedFlightRef.current.camTarget);
-        controls.update();
       } else {
-        // 首次尚未操作過金探子時，於中庭上空 14m 起飛並同步鏡頭
+        // 首次尚未操作過金探子時，於中庭上空 14m 起飛並設定平滑飛入目標鏡頭
         avatarState.position.set(0, 14, 0);
-        controls.target.copy(avatarState.position);
-        camera.position.set(0, 26, 28);
-        controls.update();
+        savedFlightRef.current.avatarPos.set(0, 14, 0);
+        savedFlightRef.current.avatarHeading = 0;
+        savedFlightRef.current.camPos.set(0, 26, 28);
+        savedFlightRef.current.camTarget.set(0, 14, 0);
+        savedFlightRef.current.hasSaved = true;
       }
+      // 啟動鏡頭平滑過場飛回上次停留的鏡頭與金探子視角（不直接硬切）
+      resumingFlightRef.current = true;
     };
 
     // 3. 導覽／鳥瞰定點階段（intro / red-sun / bodygraph）
     if (currentMode === 'overview') {
       if (modeChanged && stage === 'intro') {
+        resumingFlightRef.current = false;
         saveFlightSnapshot();
         isBirdEyeActiveRef.current = true;
       }
@@ -612,24 +615,30 @@ export function CameraRig() {
     if (freeRoamResetTick !== prevFreeRoamTickRef.current) {
       prevFreeRoamTickRef.current = freeRoamResetTick;
       // 點擊「鳥瞰自由探索」：紀錄目前金探子與鏡頭座標，不 reset，僅平滑拉高至鳥瞰視角
+      resumingFlightRef.current = false;
       saveFlightSnapshot();
       isBirdEyeActiveRef.current = true;
       freeRoamGlideRef.current = true;
     } else if (modeChanged && prevModeRef.current === 'overview') {
-      // 從「鳥瞰入口」切到「鳥瞰自由探索」：保留已紀錄的金探子位置，不 reset
-      isBirdEyeActiveRef.current = true;
-      freeRoamGlideRef.current = true;
+      // 從「鳥瞰入口」切到「鳥瞰自由探索」：若剛按鍵觸發平滑還原，保留還原動畫；否則進入鳥瞰
+      if (!resumingFlightRef.current) {
+        isBirdEyeActiveRef.current = true;
+        freeRoamGlideRef.current = true;
+      }
     } else if (modeChanged && prevModeRef.current === 'corridor') {
       isBirdEyeActiveRef.current = false;
       freeRoamGlideRef.current = false;
+      resumingFlightRef.current = false;
     }
 
     if (isUserInteracting.current) {
       freeRoamGlideRef.current = false;
+      resumingFlightRef.current = false;
     }
 
     if (cameraFocusTarget && !isUserInteracting.current) {
       isBirdEyeActiveRef.current = false;
+      resumingFlightRef.current = false;
       const lerpAlpha = 1 - Math.exp(-delta * 3.5);
       avatarState.position.lerp(desiredTarget, lerpAlpha);
       camera.position.lerp(desiredPos, lerpAlpha);
@@ -644,11 +653,24 @@ export function CameraRig() {
       if (camera.position.distanceTo(desiredPos) < 0.8) {
         freeRoamGlideRef.current = false;
       }
+    } else if (resumingFlightRef.current) {
+      // 從鳥瞰平滑拉回上次停留的鏡頭與金探子位置
+      const lerpAlpha = 1 - Math.exp(-delta * 5.8);
+      camera.position.lerp(savedFlightRef.current.camPos, lerpAlpha);
+      controls.target.lerp(savedFlightRef.current.camTarget, lerpAlpha);
+      if (
+        camera.position.distanceTo(savedFlightRef.current.camPos) < 0.25 &&
+        controls.target.distanceTo(savedFlightRef.current.camTarget) < 0.25
+      ) {
+        camera.position.copy(savedFlightRef.current.camPos);
+        controls.target.copy(savedFlightRef.current.camTarget);
+        resumingFlightRef.current = false;
+      }
     }
 
     const keys = keysPressed.current;
     if (isBirdEyeActiveRef.current && hasMovementKey(keys)) {
-      // 玩家結束鳥瞰、再次操作金探子：從上次停留的金探子與鏡頭座標無縫繼續
+      // 玩家結束鳥瞰、再次操作金探子：從上次停留的金探子與鏡頭座標平滑飛回繼續
       resumeFlightFromBirdEye();
     }
 
@@ -671,8 +693,14 @@ export function CameraRig() {
       isBirdEyeActiveRef.current = false;
       useWorldStore.setState({ cameraFocusTarget: null });
       avatarState.position.add(moveDelta);
-      camera.position.add(moveDelta);
-      controls.target.add(moveDelta);
+      if (resumingFlightRef.current) {
+        // 平滑還原途中仍允許邊飛邊跟上目標鏡頭
+        savedFlightRef.current.camPos.add(moveDelta);
+        savedFlightRef.current.camTarget.add(moveDelta);
+      } else {
+        camera.position.add(moveDelta);
+        controls.target.add(moveDelta);
+      }
       avatarState.velocity.copy(moveDelta).divideScalar(Math.max(delta, 0.001));
       avatarState.heading = Math.atan2(moveDelta.x, moveDelta.z);
     } else {
@@ -686,12 +714,17 @@ export function CameraRig() {
       const clampedAvatarY = Math.max(minAvatarY, avatarState.position.y + verticalDelta);
       const actualDy = clampedAvatarY - avatarState.position.y;
       avatarState.position.y = clampedAvatarY;
-      camera.position.y = Math.max(minCamY, camera.position.y + actualDy);
-      controls.target.y = clampedAvatarY;
+      if (resumingFlightRef.current) {
+        savedFlightRef.current.camPos.y = Math.max(minCamY, savedFlightRef.current.camPos.y + actualDy);
+        savedFlightRef.current.camTarget.y = clampedAvatarY;
+      } else {
+        camera.position.y = Math.max(minCamY, camera.position.y + actualDy);
+        controls.target.y = clampedAvatarY;
+      }
     }
 
-    // 鳥瞰狀態下維持中心構圖不把鏡頭拉回金探子；正常操作金探子時跟隨金探子
-    if (!isBirdEyeActiveRef.current) {
+    // 鳥瞰或平滑還原過場中不強制搶目標；正常操作金探子時跟隨金探子
+    if (!isBirdEyeActiveRef.current && !resumingFlightRef.current) {
       const xzAlpha = 1 - Math.exp(-delta * 14);
       controls.target.x = THREE.MathUtils.lerp(controls.target.x, avatarState.position.x, xzAlpha);
       controls.target.z = THREE.MathUtils.lerp(controls.target.z, avatarState.position.z, xzAlpha);

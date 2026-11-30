@@ -163,8 +163,9 @@ const STUDIO_PARAM_SPECS: Record<StudioNumericKey, ParamSpec> = {
   gateRingNumberY: { min: 0, max: 5, step: 0.05, label: '第4層數字環 Y' },
   baseTextY: { min: 0, max: 4, step: 0.05, label: '鹼基文字 Y' },
   baseTextSize: { min: 0.5, max: 2.5, step: 0.05, label: '鹼基字大小' },
-  centerMarkerY: { min: 0, max: 5, step: 0.05, label: '外環中心塊 Y' },
-  centerMarkerScale: { min: 0.4, max: 2.5, step: 0.05, label: '外環中心塊縮放' },
+  centerMarkerY: { min: 0, max: 5, step: 0.05, label: '外環立體中心 Y' },
+  centerMarkerScale: { min: 0.4, max: 2.5, step: 0.05, label: '外環立體中心尺寸' },
+  centerMarkerLabelScale: { min: 0.2, max: 2.0, step: 0.05, label: '外環中心英文大小' },
   codonTokenY: { min: 0, max: 5, step: 0.05, label: '密碼子環 Token Y' },
   avatarMinY: { min: 0, max: 5, step: 0.05, label: '金探子最低高度 Y' },
   // 人體圖與九中心
@@ -261,6 +262,7 @@ export function SceneStudioPanel() {
   const interiorSpace = useWorldStore((s) => s.interiorSpace);
   const exitInteriorSpace = useWorldStore((s) => s.exitInteriorSpace);
   const setConfig = useSceneConfigStore((s) => s.setConfig);
+  const showRuler = useSceneConfigStore((s) => s.showRuler);
   const setShowRuler = useSceneConfigStore((s) => s.setShowRuler);
   const hoveredRuler = useSceneConfigStore((s) => s.hoveredRuler);
   const saveToLocalFile = useSceneConfigStore((s) => s.saveToLocalFile);
@@ -280,7 +282,6 @@ export function SceneStudioPanel() {
 
   const [studioValues, setStudio] = useControls(
     () => ({
-      showRuler: { value: false, label: '📏 顯示尺規 (懸停長寬高)' },
       '介面字體': folder(
         {
           studioFontSize: numCtrl('studioFontSize'),
@@ -304,6 +305,7 @@ export function SceneStudioPanel() {
           baseTextSize: numCtrl('baseTextSize'),
           centerMarkerY: numCtrl('centerMarkerY'),
           centerMarkerScale: numCtrl('centerMarkerScale'),
+          centerMarkerLabelScale: numCtrl('centerMarkerLabelScale'),
           codonTokenY: numCtrl('codonTokenY'),
           avatarMinY: numCtrl('avatarMinY'),
         },
@@ -389,18 +391,6 @@ export function SceneStudioPanel() {
         },
         { collapsed: true }
       ),
-      '💾 寫回本機 JSON': button(() => {
-        void saveToLocalFile();
-      }),
-      '↩️ 重設回已儲存數值': button(() => {
-        const saved = useSceneConfigStore.getState().savedConfig;
-        const savedStudio = pickStudioValues(saved);
-        setStudio({ ...savedStudio, showRuler: false });
-        setConfig({ ...savedStudio, gateDigitOffsets: { ...saved.gateDigitOffsets } });
-        setShowRuler(false);
-        useSceneConfigStore.setState({ saveStatus: '↩️ 已重設回已儲存數值' });
-        setTimeout(() => useSceneConfigStore.setState({ saveStatus: '' }), 2200);
-      }),
     }),
     { store: studioStore }
   );
@@ -466,19 +456,27 @@ export function SceneStudioPanel() {
   );
 
   useEffect(() => {
-    const { showRuler, ...sceneValues } = studioValues;
     // 安全 clamp，避免手動鍵盤輸入或拖曳超出合理區間
     const clamped: Partial<SceneConfig> = {};
     for (const k of STUDIO_NUMERIC_KEYS) {
-      const raw = sceneValues[k];
+      const raw = studioValues[k];
       if (typeof raw === 'number' && Number.isFinite(raw)) {
         const { min, max } = STUDIO_PARAM_SPECS[k];
         clamped[k] = Math.max(min, Math.min(max, raw));
       }
     }
     setConfig(clamped);
-    setShowRuler(showRuler);
-  }, [studioValues, setConfig, setShowRuler]);
+  }, [studioValues, setConfig]);
+
+  const handleResetStudio = () => {
+    const saved = useSceneConfigStore.getState().savedConfig;
+    const savedStudio = pickStudioValues(saved);
+    setStudio(savedStudio);
+    setConfig({ ...savedStudio, gateDigitOffsets: { ...saved.gateDigitOffsets } });
+    setShowRuler(false);
+    useSceneConfigStore.setState({ saveStatus: '↩️ 已重設回已儲存數值' });
+    setTimeout(() => useSceneConfigStore.setState({ saveStatus: '' }), 2200);
+  };
 
   useEffect(() => {
     setConfig(paletteValues);
@@ -668,6 +666,39 @@ export function SceneStudioPanel() {
                 className="studio-leva-dock__studio-wrap"
                 title="滑鼠移至任一參數上滾動滾輪或左右拖曳即可調整（按住 Shift 加速 5 倍）"
               >
+                {/* 釘選在調參面板最上方的三項常用操作：顯示尺規 → 寫回 JSON / 重設數值 */}
+                {activeLevaPanel === 'studio' && (
+                  <div
+                    className="studio-pinned-bar"
+                    style={{ fontSize: `${Math.max(11, studioFontSize)}px` }}
+                  >
+                    <label className="studio-pinned-bar__ruler">
+                      <span>📏 顯示尺規 (懸停長寬高)</span>
+                      <input
+                        type="checkbox"
+                        checked={showRuler}
+                        onChange={(e) => setShowRuler(e.target.checked)}
+                      />
+                    </label>
+                    <div className="studio-pinned-bar__btns">
+                      <button
+                        type="button"
+                        className="studio-pinned-bar__btn studio-pinned-bar__btn--save"
+                        onClick={() => void saveToLocalFile()}
+                      >
+                        💾 寫回本機 JSON
+                      </button>
+                      <button
+                        type="button"
+                        className="studio-pinned-bar__btn studio-pinned-bar__btn--reset"
+                        onClick={handleResetStudio}
+                      >
+                        ↩️ 重設已儲存數值
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <LevaPanel
                   store={studioStore}
                   theme={levaTheme}

@@ -11,7 +11,7 @@ import {
   QUADRANT_META,
   RING_RADII,
 } from '../data/mandalaData';
-import { ENABLE_SUN_GUIDE, useWorldStore } from '../store/useWorldStore';
+import { ENABLE_MANDALA_RING_CLICK, ENABLE_SUN_GUIDE, useWorldStore } from '../store/useWorldStore';
 import {
   CelestialBodyKey,
   getMandalaPlanetList,
@@ -340,6 +340,66 @@ const CENTER_NAME_TO_ID: Record<string, CenterId> = {
   center_root: 'root',
 };
 
+/** 對齊 MD data.md L4-L14 之九中心英文名稱（name-EN） */
+const CENTER_NAME_EN: Record<CenterId, string> = {
+  head: 'Head',
+  ajna: 'Ajna',
+  throat: 'Throat',
+  g: 'Self',
+  ego: 'Heart',
+  solar: 'Emotion',
+  spleen: 'Spleen',
+  sacral: 'Sacral',
+  root: 'Root',
+};
+
+const CENTER_TOP_LABEL_TEX_CACHE = new Map<string, THREE.CanvasTexture>();
+const CENTER_LABEL_ASPECT = 192 / 512;
+const CENTER_LABEL_CAM_FWD = new THREE.Vector3();
+const CENTER_LABEL_CAM_RIGHT = new THREE.Vector3();
+const CENTER_LABEL_WORLD_UP = new THREE.Vector3(0, 1, 0);
+
+function getCenterTopLabelTexture(label: string): THREE.CanvasTexture {
+  const cached = CENTER_TOP_LABEL_TEX_CACHE.get(label);
+  if (cached) return cached;
+
+  const w = 512;
+  const h = 192;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#000000';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const fontFamily = '"Georgia", "Times New Roman", "Noto Serif", serif';
+    let fontPx = 116;
+    ctx.font = `700 ${fontPx}px ${fontFamily}`;
+    const maxW = w * 0.92;
+    const measured = ctx.measureText(label).width;
+    if (measured > maxW && measured > 0) {
+      fontPx = Math.max(44, Math.floor((fontPx * maxW) / measured));
+      ctx.font = `700 ${fontPx}px ${fontFamily}`;
+    }
+    ctx.fillText(label, w / 2, h / 2 + 4);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 16;
+  tex.needsUpdate = true;
+  CENTER_TOP_LABEL_TEX_CACHE.set(label, tex);
+  return tex;
+}
+
+interface CenterMarkerGeomMeta {
+  geometry: THREE.BufferGeometry;
+  topY: number;
+  surfaceSize: number;
+}
+
 /** 旋風之環、奇蹟之環、啟迪者之環：雙圓球中間以短 bar 連接 */
 const DOUBLE_ORB_CODON_RINGS = new Set(['旋風之環', '奇蹟之環', '啟迪者之環']);
 
@@ -359,35 +419,58 @@ interface GateHexagramProps {
   baseTextSize: number;
   centerMarkerY: number;
   centerMarkerScale: number;
+  centerMarkerLabelScale: number;
   codonTokenY: number;
   centerInfo: CenterInfo;
-  centerGeometry?: THREE.BufferGeometry;
+  centerGeomMeta?: CenterMarkerGeomMeta;
   onEnterCorridor: (gateNumber: number) => void;
 }
 
 function CenterMiniMarker({
+  centerId,
   shape,
   color,
   position,
   scale,
-  angleRad,
-  customGeometry,
+  labelScale,
+  customGeomMeta,
 }: {
+  centerId: CenterId;
   shape: CenterInfo['shape'];
   color: string;
   position: [number, number, number];
   scale: number;
-  angleRad: number;
-  customGeometry?: THREE.BufferGeometry;
+  labelScale: number;
+  customGeomMeta?: CenterMarkerGeomMeta;
 }) {
-  if (customGeometry) {
-    // 直接水平平移 bodygraph.glb 裡的原始中心模型，完全保留你畫的姿態與朝向
-    return (
-      <mesh geometry={customGeometry} position={position} scale={scale}>
-        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.28} />
-      </mesh>
-    );
-  }
+  const labelMeshRef = useRef<THREE.Mesh>(null);
+  const labelEn = CENTER_NAME_EN[centerId];
+  const labelTex = useMemo(() => getCenterTopLabelTexture(labelEn), [labelEn]);
+
+  const topY = (customGeomMeta ? customGeomMeta.topY : 0.52) + 0.03;
+  const surfaceSize = customGeomMeta ? customGeomMeta.surfaceSize : 1.65;
+  const planeW = surfaceSize * labelScale;
+  const planeH = planeW * CENTER_LABEL_ASPECT;
+
+  useFrame(({ camera }) => {
+    const mesh = labelMeshRef.current;
+    if (!mesh) return;
+    // 水平貼合中心頂面，並隨鏡頭水平方位角即時旋轉保持正向閱讀（含正上方 90° 俯視）
+    camera.getWorldDirection(CENTER_LABEL_CAM_FWD);
+    CENTER_LABEL_CAM_FWD.y = 0;
+    if (CENTER_LABEL_CAM_FWD.lengthSq() < 1e-4) {
+      CENTER_LABEL_CAM_FWD.set(0, 1, 0).applyQuaternion(camera.quaternion);
+      CENTER_LABEL_CAM_FWD.y = 0;
+    }
+    if (CENTER_LABEL_CAM_FWD.lengthSq() < 1e-6) {
+      CENTER_LABEL_CAM_FWD.set(0, 0, -1);
+    } else {
+      CENTER_LABEL_CAM_FWD.normalize();
+    }
+    CENTER_LABEL_CAM_RIGHT.crossVectors(CENTER_LABEL_CAM_FWD, CENTER_LABEL_WORLD_UP).normalize();
+    const zRot = Math.atan2(-CENTER_LABEL_CAM_RIGHT.z, CENTER_LABEL_CAM_RIGHT.x);
+    mesh.rotation.set(-Math.PI / 2, 0, zRot);
+  });
 
   const rotZ =
     shape === 'triangle-down'
@@ -399,16 +482,42 @@ function CenterMiniMarker({
           : 0;
 
   return (
-    <mesh position={position} rotation={[0, 0, rotZ]} scale={scale}>
-      {shape === 'diamond' ? (
-        <octahedronGeometry args={[1.15, 0]} />
-      ) : shape === 'square' ? (
-        <boxGeometry args={[1.65, 1.0, 1.65]} />
+    <group position={position} scale={scale}>
+      {customGeomMeta ? (
+        // 直接水平平移 bodygraph.glb 裡的原始中心模型，完全保留姿態與朝向
+        <mesh geometry={customGeomMeta.geometry}>
+          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.28} />
+        </mesh>
       ) : (
-        <cylinderGeometry args={[0.1, 1.25, 1.0, 3]} />
+        <mesh rotation={[0, 0, rotZ]}>
+          {shape === 'diamond' ? (
+            <octahedronGeometry args={[1.15, 0]} />
+          ) : shape === 'square' ? (
+            <boxGeometry args={[1.65, 1.0, 1.65]} />
+          ) : (
+            <cylinderGeometry args={[0.1, 1.25, 1.0, 3]} />
+          )}
+          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.28} />
+        </mesh>
       )}
-      <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.28} />
-    </mesh>
+
+      {/* 正上方表面黑色襯線體英文名稱（水平貼合、隨鏡頭旋轉） */}
+      <mesh ref={labelMeshRef} position={[0, topY, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={10}>
+        <planeGeometry args={[planeW, planeH]} />
+        <meshBasicMaterial
+          map={labelTex}
+          transparent
+          alphaTest={0.05}
+          depthTest
+          depthWrite={false}
+          polygonOffset
+          polygonOffsetFactor={-2}
+          polygonOffsetUnits={-2}
+          side={THREE.DoubleSide}
+          toneMapped={false}
+        />
+      </mesh>
+    </group>
   );
 }
 
@@ -428,9 +537,10 @@ function GateHexagram({
   baseTextSize,
   centerMarkerY,
   centerMarkerScale,
+  centerMarkerLabelScale,
   codonTokenY,
   centerInfo,
-  centerGeometry,
+  centerGeomMeta,
   onEnterCorridor,
 }: GateHexagramProps) {
   const portalRingRef = useRef<THREE.Mesh>(null);
@@ -474,15 +584,18 @@ function GateHexagram({
           <group scale={hexagramScale}>
           <mesh
             onClick={(e) => {
+              if (!ENABLE_MANDALA_RING_CLICK) return;
               e.stopPropagation();
               onEnterCorridor(gate.gate);
             }}
             onPointerOver={(e) => {
+              if (!ENABLE_MANDALA_RING_CLICK) return;
               e.stopPropagation();
               setHovered(true);
               document.body.style.cursor = 'pointer';
             }}
             onPointerOut={() => {
+              if (!ENABLE_MANDALA_RING_CLICK) return;
               setHovered(false);
               document.body.style.cursor = 'auto';
             }}
@@ -598,14 +711,15 @@ function GateHexagram({
         </Text>
       </Billboard>
 
-      {/* 第 5 層：所屬中心立體示意（直接使用 bodygraph.glb 中心模型） */}
+      {/* 第 5 層：所屬中心立體示意（直接使用 bodygraph.glb 中心模型＋頂面水平旋轉英文名） */}
       <CenterMiniMarker
+        centerId={gate.centerId}
         shape={centerInfo.shape}
         color={centerInfo.color}
         position={centerPos}
         scale={centerMarkerScale}
-        angleRad={gate.angleRad}
-        customGeometry={centerGeometry}
+        labelScale={centerMarkerLabelScale}
+        customGeomMeta={centerGeomMeta}
       />
 
       {/* 第 9 層：密碼子環 Token 珠（旋風／奇蹟／啟迪者之環為雙圓球＋短 bar 沿圓環切線方向排列） */}
@@ -665,11 +779,11 @@ export function MandalaRing3D() {
 
   const centerMap = useMemo(() => Object.fromEntries(CENTERS.map((c) => [c.id, c])), []);
 
-  // 從 bodygraph.glb 抽取 9 個中心模型幾何（套用 world 旋轉使三角形正面完全朝向天空 +Y）
+  // 從 bodygraph.glb 抽取 9 個中心模型幾何與頂面高度／表面寬度
   const { scene: bodyGraphScene } = useGLTF(BODYGRAPH_GLB_URL);
   const centerGeometries = useMemo(() => {
     bodyGraphScene.updateMatrixWorld(true);
-    const map: Partial<Record<CenterId, THREE.BufferGeometry>> = {};
+    const map: Partial<Record<CenterId, CenterMarkerGeomMeta>> = {};
     const rotMat = new THREE.Matrix4();
     bodyGraphScene.traverse((obj: THREE.Object3D) => {
       const mesh = obj as THREE.Mesh;
@@ -681,6 +795,8 @@ export function MandalaRing3D() {
       rotMat.extractRotation(mesh.matrixWorld);
       geom.applyMatrix4(rotMat);
       geom.computeBoundingBox();
+      let topY = 0.5;
+      let surfaceSize = 1.65;
       if (geom.boundingBox) {
         const size = new THREE.Vector3();
         const center = new THREE.Vector3();
@@ -690,8 +806,10 @@ export function MandalaRing3D() {
         const maxDim = Math.max(size.x, size.y, size.z, 0.001);
         const normScale = 2.1 / maxDim;
         geom.scale(normScale, normScale, normScale);
+        topY = (size.y * normScale) / 2;
+        surfaceSize = Math.max(1.1, Math.min(size.x, size.z) * normScale);
       }
-      map[cid] = geom;
+      map[cid] = { geometry: geom, topY, surfaceSize };
     });
     return map;
   }, [bodyGraphScene]);
@@ -1180,9 +1298,10 @@ export function MandalaRing3D() {
           baseTextSize={config.baseTextSize}
           centerMarkerY={config.centerMarkerY}
           centerMarkerScale={config.centerMarkerScale}
+          centerMarkerLabelScale={config.centerMarkerLabelScale}
           codonTokenY={config.codonTokenY}
           centerInfo={{ ...centerMap[gate.centerId], color: centerColorMap[gate.centerId] }}
-          centerGeometry={centerGeometries[gate.centerId]}
+          centerGeomMeta={centerGeometries[gate.centerId]}
           onEnterCorridor={(gateNum) => enterCorridorByGate(gateNum, 'in', 85)}
         />
       ))}

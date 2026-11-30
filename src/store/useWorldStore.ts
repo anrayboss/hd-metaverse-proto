@@ -33,6 +33,9 @@ export const ENABLE_SUN_GUIDE = false;
 /** 日後製作完整人體圖九中心室內場域與防穿牆時改為 true（目前先停用室內模式但保留完整程式碼） */
 export const ENABLE_INTERIOR_MODE = false;
 
+/** 目前先停用 3D 曼陀羅外環點擊直接進走廊（避免操作鏡頭時誤按）；日後要開改為 true */
+export const ENABLE_MANDALA_RING_CLICK = false;
+
 /** 待機電影模式觸發門檻（3 分鐘無操作） */
 export const IDLE_CINEMATIC_TIMEOUT_MS = 3 * 60 * 1000;
 

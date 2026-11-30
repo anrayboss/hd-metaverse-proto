@@ -17,6 +17,7 @@ export interface SceneConfig {
   baseTextSize: number;
   centerMarkerY: number;
   centerMarkerScale: number;
+  centerMarkerLabelScale: number;
   codonTokenY: number;
   avatarMinY: number;
   // 1/64 閘門走廊
@@ -136,6 +137,7 @@ interface SceneConfigState {
 const rawInitial = initialConfig as unknown as Partial<SceneConfig>;
 export const DEFAULT_SCENE_CONFIG: SceneConfig = {
   ...(rawInitial as SceneConfig),
+  centerMarkerLabelScale: rawInitial.centerMarkerLabelScale ?? 0.8,
   gate55ChannelOffsetZ: rawInitial.gate55ChannelOffsetZ ?? 0,
   gate28ChannelOffsetZ: rawInitial.gate28ChannelOffsetZ ?? 0,
   gateDigitOffsets: { ...(rawInitial.gateDigitOffsets ?? {}) },

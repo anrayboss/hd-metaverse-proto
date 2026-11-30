@@ -10,7 +10,7 @@ import {
   QUADRANT_META,
   RING_RADII,
 } from '../data/mandalaData';
-import { useWorldStore } from '../store/useWorldStore';
+import { ENABLE_MANDALA_RING_CLICK, useWorldStore } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 
 const SECTOR_ANGLE = (Math.PI * 2) / 64; // 5.625°
@@ -366,13 +366,16 @@ export function PhysiologyCorridors3D() {
             position={[0, config.floorY + 0.03, 0]}
             rotation={[0, -gate.angleRad, 0]}
             onClick={(e) => {
+              if (!ENABLE_MANDALA_RING_CLICK) return;
               e.stopPropagation();
               enterCorridorByGate(gate.gate, 'in', 85);
             }}
             onPointerOver={() => {
+              if (!ENABLE_MANDALA_RING_CLICK) return;
               document.body.style.cursor = 'pointer';
             }}
             onPointerOut={() => {
+              if (!ENABLE_MANDALA_RING_CLICK) return;
               document.body.style.cursor = 'auto';
             }}
           >
