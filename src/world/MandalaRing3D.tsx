@@ -162,7 +162,7 @@ function CurvedArcLabel3D({
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      let fontPx = Math.round(canvasH * fontFillRatio);
+      let fontPx = Math.round(canvasH * Math.min(0.86, Math.max(0.18, fontFillRatio)));
       const fontFamily =
         '"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Segoe UI Symbol", sans-serif';
       ctx.font = `700 ${fontPx}px ${fontFamily}`;
@@ -930,26 +930,27 @@ function GateHexagram({
         </group>
       </group>
 
-      {/* 第 1 層（最外三圈）：DNA 鹼基 A/C/G/U（第 1 碼最內圈 → 第 3 碼最外圈，平面放射狀三圈、不跟隨鏡頭） */}
+      {/* 第 1 層（最外三圈）：DNA 鹼基 A/C/G/U（第 1 碼最內圈 → 第 3 碼最外圈，平面放射狀三圈、文字底部朝向圓心、不跟隨鏡頭） */}
       {baseChars.map((ch, idx) => {
         const r = RING_RADII.base + idx * baseRingStep;
         return (
-          <mesh
+          <group
             key={`base-${idx}`}
             position={[cosA * r, baseTextY, sinA * r]}
-            rotation={[-Math.PI / 2, 0, 0]}
-            renderOrder={5}
+            rotation={[0, -gate.angleRad - Math.PI / 2, 0]}
           >
-            <planeGeometry args={[baseTileSize, baseTileSize]} />
-            <meshBasicMaterial
-              map={getSingleDnaBaseTexture(ch)}
-              transparent
-              alphaTest={0.05}
-              depthWrite={false}
-              side={THREE.DoubleSide}
-              toneMapped={false}
-            />
-          </mesh>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={5}>
+              <planeGeometry args={[baseTileSize, baseTileSize]} />
+              <meshBasicMaterial
+                map={getSingleDnaBaseTexture(ch)}
+                transparent
+                alphaTest={0.05}
+                depthWrite={false}
+                side={THREE.DoubleSide}
+                toneMapped={false}
+              />
+            </mesh>
+          </group>
         );
       })}
 
@@ -1337,27 +1338,49 @@ export function MandalaRing3D() {
       pushArcRingBand(mainLinesPos, null, ring.r - halfW, ring.r + halfW, 0, Math.PI * 2, 128);
     }
 
-    // 5. 3D 向量星體符號項目（位於星體圈內側 23..31，依星體列表順序由外向內放射排列）
+    // 5. 3D 向量星體符號項目（位於星體圈內側 22.6..31.8，依星體列表順序由外向內放射排列；同閘門數量過多時自動等比縮小避免超出範圍或被遮擋）
     const planetItems: Array<{
       key: string;
       body: PlanetKey;
       sym: string;
       x: number;
       z: number;
+      size: number;
       color: string;
     }> = [];
+    const rPlanetMax = 31.8;
+    const rPlanetMin = 22.6;
+    const availRadial = rPlanetMax - rPlanetMin;
+    const baseSymSize = config.planetSymbolSize;
+    const baseRadialStep = Math.max(1.15, baseSymSize * 1.12);
+
     for (const g of MANDALA_GATES) {
       const list = gatePlanets.get(g.gate);
       if (!list || list.length === 0) continue;
+      const count = list.length;
+      const requiredSpan = baseSymSize + (count - 1) * baseRadialStep;
+      const shrink = requiredSpan > availRadial ? Math.max(0.36, availRadial / requiredSpan) : 1;
+      const groupSymSize = baseSymSize * shrink;
+      const step =
+        count > 1
+          ? requiredSpan > availRadial
+            ? (availRadial - groupSymSize) / (count - 1)
+            : baseRadialStep
+          : 0;
+      const rStart = rPlanetMax - groupSymSize * 0.5;
+
       list.forEach((entry, idx) => {
-        const rSym = 30.8 - idx * 2.35;
-        if (rSym < 22.8) return;
+        const rSym = Math.max(rPlanetMin + groupSymSize * 0.45, rStart - idx * step);
+        // 同時限制符號寬度不超過該半徑處 1/64 扇形切線寬度，避免跨越鄰近閘門線
+        const sectorW = rSym * sectorStep;
+        const fittedSize = Math.min(groupSymSize, sectorW * 0.96);
         planetItems.push({
           key: `${g.gate}-${entry.side}-${entry.body}-${idx}`,
           body: entry.body,
           sym: entry.sym,
           x: Math.cos(g.angleRad) * rSym,
           z: Math.sin(g.angleRad) * rSym,
+          size: fittedSize,
           color:
             entry.side === 'd'
               ? config.colorDesign
@@ -1383,6 +1406,7 @@ export function MandalaRing3D() {
     planetToggles,
     isLight,
     config.gateDividerWidth,
+    config.planetSymbolSize,
     config.colorDesign,
     config.colorPersonality,
     config.colorBoth,
@@ -1553,12 +1577,12 @@ export function MandalaRing3D() {
               key={item.key}
               position={[item.x, config.floorY + 0.044, item.z]}
               color={item.color}
-              radius={0.62}
+              radius={item.size * (0.62 / 2.1)}
             />
           );
         }
         const tex = getPlanetGlyphTexture(item.body, item.sym, item.color);
-        const planeSize = isAngleBody(item.body) ? 2.25 : 2.1;
+        const planeSize = isAngleBody(item.body) ? item.size * 1.07 : item.size;
         return (
           <mesh
             key={item.key}
@@ -1590,7 +1614,7 @@ export function MandalaRing3D() {
           spanAngle={lbl.spanAngle}
           y={labelY}
           color={labelColor}
-          fontFillRatio={lbl.fontFillRatio}
+          fontFillRatio={lbl.fontFillRatio * config.ringLabelFontScale}
         />
       ))}
 

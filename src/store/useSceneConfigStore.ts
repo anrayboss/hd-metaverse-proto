@@ -7,6 +7,8 @@ export interface SceneConfig {
   floorDepth: number;
   gateDividerWidth: number;
   ringLabelY: number;
+  ringLabelFontScale: number;
+  planetSymbolSize: number;
   hexagramBaseY: number;
   hexagramY: number;
   hexagramScale: number;
@@ -139,6 +141,8 @@ interface SceneConfigState {
 const rawInitial = initialConfig as unknown as Partial<SceneConfig>;
 export const DEFAULT_SCENE_CONFIG: SceneConfig = {
   ...(rawInitial as SceneConfig),
+  ringLabelFontScale: rawInitial.ringLabelFontScale ?? 1.0,
+  planetSymbolSize: rawInitial.planetSymbolSize ?? 2.1,
   centerMarkerLabelScale: rawInitial.centerMarkerLabelScale ?? 0.8,
   centerTopGateShowMaxY: rawInitial.centerTopGateShowMaxY ?? 5,
   gate55ChannelOffsetZ: rawInitial.gate55ChannelOffsetZ ?? 0,

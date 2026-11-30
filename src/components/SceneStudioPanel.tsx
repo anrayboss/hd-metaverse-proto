@@ -133,6 +133,9 @@ type StudioNumericKey = Exclude<
   | 'rootSideChannelOffsetZ'
   | 'throatTopChannelOffsetZ'
   | 'gate55ChannelOffsetZ'
+  | 'hexagramBaseY'
+  | 'hexagramY'
+  | 'gateNumberY'
 >;
 
 interface ParamSpec {
@@ -155,10 +158,9 @@ const STUDIO_PARAM_SPECS: Record<StudioNumericKey, ParamSpec> = {
   floorDepth: { min: 0.4, max: 8, step: 0.1, label: '圓盤厚度' },
   gateDividerWidth: { min: 0.5, max: 10, step: 0.2, label: '閘門分隔線粗細' },
   ringLabelY: { min: 0, max: 4, step: 0.05, label: '象限/神格/星座/八卦 Y' },
-  hexagramBaseY: { min: 0, max: 4, step: 0.05, label: '卦象底座 Y' },
-  hexagramY: { min: 0.2, max: 6, step: 0.05, label: '卦象高度 Y' },
+  ringLabelFontScale: { min: 0.4, max: 2.0, step: 0.05, label: '象限/神格/星座/八卦字體' },
+  planetSymbolSize: { min: 0.8, max: 3.6, step: 0.05, label: '星體符號大小' },
   hexagramScale: { min: 0.4, max: 2.5, step: 0.05, label: '卦象縮放' },
-  gateNumberY: { min: 1, max: 9, step: 0.1, label: '卦上數字 Y' },
   gateNumberSize: { min: 0.6, max: 3, step: 0.05, label: '數字大小' },
   gateRingNumberY: { min: 0, max: 5, step: 0.05, label: '第4層數字環 Y' },
   baseTextY: { min: 0, max: 4, step: 0.05, label: '鹼基文字 Y' },
@@ -296,10 +298,9 @@ export function SceneStudioPanel() {
           floorDepth: numCtrl('floorDepth'),
           gateDividerWidth: numCtrl('gateDividerWidth'),
           ringLabelY: numCtrl('ringLabelY'),
-          hexagramBaseY: numCtrl('hexagramBaseY'),
-          hexagramY: numCtrl('hexagramY'),
+          ringLabelFontScale: numCtrl('ringLabelFontScale'),
+          planetSymbolSize: numCtrl('planetSymbolSize'),
           hexagramScale: numCtrl('hexagramScale'),
-          gateNumberY: numCtrl('gateNumberY'),
           gateNumberSize: numCtrl('gateNumberSize'),
           gateRingNumberY: numCtrl('gateRingNumberY'),
           baseTextY: numCtrl('baseTextY'),

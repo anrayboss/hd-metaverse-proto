@@ -282,12 +282,18 @@ export function BasicMandala2D() {
         <circle cx={CX} cy={CY} r={R_GATE_INNER} fill="none" stroke={strokeColor} strokeWidth={1.4} />
         <circle cx={CX} cy={CY} r={R_ZODIAC_INNER} fill="none" stroke={strokeColor} strokeWidth={1.4} />
 
-        {/* 7. 啟動星體與尖軸符號：位於星座環與人體圖之間，尖軸優先於一般星體沿放射方向由外向內排列 */}
+        {/* 7. 啟動星體與尖軸符號：位於星座環與人體圖之間，尖軸優先於一般星體沿放射方向由外向內排列（數量過多時自動縮小防遮擋） */}
         {MANDALA_GATES.map((gate) => {
           const list = gatePlanetsMap.get(gate.gate);
           if (!list || list.length === 0) return null;
+          const count = list.length;
+          const maxSpan = R_PLANET_START - (R_INNER_RING + 12);
+          const requiredSpan = (count - 1) * R_PLANET_STEP;
+          const shrink = requiredSpan > maxSpan && requiredSpan > 0 ? Math.max(0.48, maxSpan / requiredSpan) : 1;
+          const step = count > 1 ? Math.min(R_PLANET_STEP, maxSpan / (count - 1)) : 0;
+
           return list.map((entry, idx) => {
-            const [px, py] = polar(R_PLANET_START - idx * R_PLANET_STEP, gate.angleRad);
+            const [px, py] = polar(R_PLANET_START - idx * step, gate.angleRad);
             const angleSup = ANGLE_SUP_MAP[entry.body];
             const fill = entry.side === 'd' ? config.colorDesign : textPrimary;
             if (angleSup) {
@@ -298,12 +304,12 @@ export function BasicMandala2D() {
                   y={py}
                   textAnchor="middle"
                   dominantBaseline="middle"
-                  fontSize="13.5"
+                  fontSize={(13.5 * shrink).toFixed(1)}
                   fontWeight={700}
                   fill={fill}
                 >
                   {angleSup[0]}
-                  <tspan fontSize="8.5" dy="-4">
+                  <tspan fontSize={(8.5 * shrink).toFixed(1)} dy={(-4 * shrink).toFixed(1)}>
                     {angleSup[1]}
                   </tspan>
                 </text>
@@ -316,7 +322,7 @@ export function BasicMandala2D() {
                 y={py}
                 textAnchor="middle"
                 dominantBaseline="middle"
-                fontSize="17"
+                fontSize={(17 * shrink).toFixed(1)}
                 fontWeight={700}
                 fill={fill}
               >
