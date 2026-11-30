@@ -15,7 +15,7 @@ import { VariableArrow, ViewMode } from '../engine/hdCalculator';
 import { useWorldStore, VariableDetailLevel } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { getMandalaCenterZ } from './WorldMapPreview3D';
-import { bodyGraphCenterBounds } from './bodyGraphBounds';
+import { bodyGraphCenterBounds, bodyGraphGateLocalOffsets } from './bodyGraphBounds';
 
 const BODYGRAPH_GLB_URL = '/models/bodygraph.glb';
 
@@ -1067,33 +1067,71 @@ function SplineAtriumBodyGraph({
 
   const mandalaCenterZ = getMandalaCenterZ(config.worldMapRadius);
 
-  // 將九中心的真實世界包圍盒寫入共享表，供 CameraRig 偵測金探子從外部（除地板外任意方向）飛入中心進入 TARDIS 室內
+  // 將九中心的真實世界包圍盒與閘門方塊相對牆面偏移寫入共享表
+  // 注意：必須先在 modelRoot 本地空間計算包圍盒，再一次性套用 scale / baseY / mandalaCenterZ，避免重複加偏移把玩家丟到遠方
   useEffect(() => {
     const scale = config.bodyGraphScale;
     const baseY = yOffset + 0.12;
-    const box = new THREE.Box3();
+    modelRoot.updateMatrixWorld(true);
+    const invRootMat = modelRoot.matrixWorld.clone().invert();
+    const localBox = new THREE.Box3();
+    const meshBox = new THREE.Box3();
+    const meshToRoot = new THREE.Matrix4();
+
     for (const [cidKey, meshes] of Object.entries(centerMeshes)) {
       const cid = cidKey as CenterId;
       if (!meshes || meshes.length === 0) continue;
-      box.makeEmpty();
+      localBox.makeEmpty();
       for (const m of meshes) {
-        box.expandByObject(m);
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        if (!m.geometry.boundingBox) continue;
+        meshToRoot.multiplyMatrices(invRootMat, m.matrixWorld);
+        meshBox.copy(m.geometry.boundingBox).applyMatrix4(meshToRoot);
+        localBox.union(meshBox);
       }
-      if (box.isEmpty()) continue;
+      if (localBox.isEmpty()) continue;
+
       const min = new THREE.Vector3(
-        box.min.x * scale,
-        box.min.y * scale + baseY,
-        box.min.z * scale + mandalaCenterZ
+        localBox.min.x * scale,
+        localBox.min.y * scale + baseY,
+        localBox.min.z * scale + mandalaCenterZ
       );
       const max = new THREE.Vector3(
-        box.max.x * scale,
-        box.max.y * scale + baseY,
-        box.max.z * scale + mandalaCenterZ
+        localBox.max.x * scale,
+        localBox.max.y * scale + baseY,
+        localBox.max.z * scale + mandalaCenterZ
       );
       const center = min.clone().add(max).multiplyScalar(0.5);
       bodyGraphCenterBounds[cid] = { centerId: cid, min, max, center };
+
+      // 計算該中心所有閘門方塊相對於中心幾何中心的正規化 XZ 偏移（供 TARDIS 室內在對應牆面精準開門）
+      const centerInfo = centerMap[cid];
+      const localCenter = localBox.getCenter(new THREE.Vector3());
+      const halfW = Math.max((localBox.max.x - localBox.min.x) * 0.5, 0.25);
+      const halfD = Math.max((localBox.max.z - localBox.min.z) * 0.5, 0.25);
+      if (centerInfo) {
+        const offsets: Record<number, { x: number; z: number }> = {};
+        for (const g of centerInfo.gates) {
+          const gp = gatePositions[g];
+          if (!gp) continue;
+          offsets[g] = {
+            x: (gp.x - localCenter.x) / halfW,
+            z: (gp.z - localCenter.z) / halfD,
+          };
+        }
+        bodyGraphGateLocalOffsets[cid] = offsets;
+      }
     }
-  }, [centerMeshes, config.bodyGraphScale, yOffset, mandalaCenterZ, config.centerWallOutset]);
+  }, [
+    modelRoot,
+    centerMeshes,
+    centerMap,
+    gatePositions,
+    config.bodyGraphScale,
+    yOffset,
+    mandalaCenterZ,
+    config.centerWallOutset,
+  ]);
 
   const toWorldTuple = (v: THREE.Vector3): [number, number, number] => [
     v.x * config.bodyGraphScale,

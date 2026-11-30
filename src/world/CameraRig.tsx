@@ -9,7 +9,7 @@ import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { avatarState } from './avatarState';
 import { bodyGraphCenterBounds, interiorTransitionState } from './bodyGraphBounds';
 import { MANDALA_3D_ANGLE_OFFSET } from './MandalaRing3D';
-import { getCenterChannelPortals } from './TardisInteriorScene';
+import { getCenterChannelPortals, isOutsideCenterPolygon } from './TardisInteriorScene';
 import { getMandalaCenterZ } from './WorldMapPreview3D';
 
 type RigMode = 'overview' | 'corridor' | 'interior' | 'free-roam';
@@ -358,12 +358,28 @@ export function CameraRig() {
       enteredCenterIdRef.current = null;
       interiorTransitionState.exitCooldownUntilMs = performance.now() + 1600;
       const ret = interiorTransitionState.returnWorldPos;
-      avatarState.position.copy(ret);
+      // 安全防呆：確保返回座標一定在曼陀羅人體圖附近（絕不會被丟到 out of nowhere）
+      const isValidReturn =
+        Number.isFinite(ret.x) &&
+        Number.isFinite(ret.y) &&
+        Number.isFinite(ret.z) &&
+        Math.hypot(ret.x, ret.z - mandalaCenterZ) < 40;
+      if (isValidReturn) {
+        avatarState.position.copy(ret);
+      } else {
+        avatarState.position.set(0, 5.2, mandalaCenterZ + 2.8);
+      }
       avatarState.velocity.set(0, 0, 0);
-      camera.position.set(ret.x, ret.y + 3.4, ret.z + 7.2);
+      camera.position.set(
+        avatarState.position.x,
+        avatarState.position.y + 3.4,
+        avatarState.position.z + 7.2
+      );
       controls.target.copy(avatarState.position);
       isBirdEyeActiveRef.current = false;
+      resumingFlightRef.current = false;
       freeRoamGlideRef.current = false;
+      prevFreeRRef.current = null;
       controls.update();
     }
 
@@ -383,15 +399,14 @@ export function CameraRig() {
             ? portals.find((p) => p.channel.id === interiorSpace.fromChannelId)
             : undefined;
           if (fromPortal) {
-            const inwardR = Math.max(2.5, roomR - 3.6);
             nextAvatarPos.set(
-              Math.cos(fromPortal.angle) * inwardR,
+              fromPortal.x + fromPortal.inwardX * 3.4,
               2.2,
-              Math.sin(fromPortal.angle) * inwardR
+              fromPortal.z + fromPortal.inwardZ * 3.4
             );
-            lookDir.set(-nextAvatarPos.x, 0, -nextAvatarPos.z).normalize();
+            lookDir.set(fromPortal.inwardX, 0, fromPortal.inwardZ).normalize();
           } else {
-            nextAvatarPos.set(0, 2.2, Math.min(4.8, roomR * 0.28));
+            nextAvatarPos.set(0, 2.2, 0);
             lookDir.set(0, 0, -1);
           }
           // 更新離場時回到室外人體圖對應中心上方的世界座標
@@ -455,12 +470,13 @@ export function CameraRig() {
           nextAvatarPos.y = 1.25;
         }
 
-        // 2) 走入四周任一通道傳送門 → 進入該通道 1:1 獨立管壁空間
+        // 2) 走入牆面任一閘門開口傳送門 → 進入該通道 1:1 獨立管壁空間
         if (nowMs > portalCooldownUntilRef.current) {
           const portals = getCenterChannelPortals(interiorSpace.centerId, roomR);
           for (const p of portals) {
             const distToPortal = Math.hypot(nextAvatarPos.x - p.x, nextAvatarPos.z - p.z);
-            if (distToPortal < 2.15 && nextAvatarPos.y < 4.8) {
+            const triggerRadius = Math.max(1.25, Math.min(2.0, p.bayWidth * 0.52));
+            if (distToPortal < triggerRadius && nextAvatarPos.y < 4.5) {
               useWorldStore
                 .getState()
                 .enterChannelInterior(
@@ -476,9 +492,11 @@ export function CameraRig() {
           }
         }
 
-        // 3) 除地板外其餘方向（上方或四周開放邊界）皆可自由飛出回到室外人體圖
-        const horizR = Math.hypot(nextAvatarPos.x, nextAvatarPos.z);
-        if (nextAvatarPos.y > roomH || horizR > roomR + 2.5) {
+        // 3) 除地板外其餘方向（上方飛過 roomH 或穿出該中心多邊形牆外）皆可自由飛出回到室外人體圖
+        if (
+          nextAvatarPos.y > roomH ||
+          isOutsideCenterPolygon(nextAvatarPos.x, nextAvatarPos.z, interiorSpace.centerId, roomR, 2.4)
+        ) {
           interiorTransitionState.exitCooldownUntilMs = nowMs + 1600;
           useWorldStore.getState().exitInteriorSpace();
           prevModeRef.current = currentMode;
