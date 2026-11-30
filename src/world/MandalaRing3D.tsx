@@ -6,6 +6,7 @@ import {
   CENTERS,
   CenterId,
   CenterInfo,
+  GATE_BY_NUMBER,
   GateInfo,
   MANDALA_GATES,
   QUADRANT_META,
@@ -19,6 +20,7 @@ import {
   PLANET_SYMBOLS,
 } from '../engine/hdCalculator';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
+import { avatarState } from './avatarState';
 
 type PlanetKey = CelestialBodyKey;
 
@@ -413,9 +415,47 @@ interface CenterSideFaceMeta {
   height: number;
 }
 
+interface CenterTopGateDot {
+  gateNum: number;
+  x: number;
+  z: number;
+}
+
 interface CenterMarkerGeomMeta {
   geometry: THREE.BufferGeometry;
   sideFaces: CenterSideFaceMeta[];
+  topY: number;
+  topGates: CenterTopGateDot[];
+}
+
+const CENTER_TOP_GATE_NUM_TEX_CACHE = new Map<number, THREE.CanvasTexture>();
+
+function getCenterTopGateNumTexture(gateNum: number): THREE.CanvasTexture {
+  const cached = CENTER_TOP_GATE_NUM_TEX_CACHE.get(gateNum);
+  if (cached) return cached;
+
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = '#0f172a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const text = String(gateNum);
+    const fontPx = text.length >= 2 ? 78 : 88;
+    ctx.font = `800 ${fontPx}px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif`;
+    ctx.fillText(text, size / 2, size / 2 + 3);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 16;
+  tex.needsUpdate = true;
+  CENTER_TOP_GATE_NUM_TEX_CACHE.set(gateNum, tex);
+  return tex;
 }
 
 /**
@@ -565,6 +605,7 @@ interface GateHexagramProps {
 
 function CenterMiniMarker({
   centerId,
+  activeGateNum,
   shape,
   color,
   position,
@@ -573,6 +614,7 @@ function CenterMiniMarker({
   customGeomMeta,
 }: {
   centerId: CenterId;
+  activeGateNum: number;
   shape: CenterInfo['shape'];
   color: string;
   position: [number, number, number];
@@ -581,26 +623,34 @@ function CenterMiniMarker({
   customGeomMeta?: CenterMarkerGeomMeta;
 }) {
   const markerGroupRef = useRef<THREE.Group>(null);
+  const topGatesGroupRef = useRef<THREE.Group>(null);
   const labelEn = CENTER_NAME_EN[centerId];
   const labelTex = useMemo(() => getCenterSideLabelTexture(labelEn), [labelEn]);
+  const activeGateTex = useMemo(() => getCenterTopGateNumTexture(activeGateNum), [activeGateNum]);
 
   useFrame(({ camera }) => {
     const grp = markerGroupRef.current;
-    if (!grp) return;
-    // 外環立體中心水平跟隨鏡頭方位角旋轉（含正上方 90° 俯視）
-    camera.getWorldDirection(CENTER_LABEL_CAM_FWD);
-    CENTER_LABEL_CAM_FWD.y = 0;
-    if (CENTER_LABEL_CAM_FWD.lengthSq() < 1e-4) {
-      CENTER_LABEL_CAM_FWD.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    if (grp) {
+      // 外環立體中心水平跟隨鏡頭方位角旋轉（含正上方 90° 俯視）
+      camera.getWorldDirection(CENTER_LABEL_CAM_FWD);
       CENTER_LABEL_CAM_FWD.y = 0;
+      if (CENTER_LABEL_CAM_FWD.lengthSq() < 1e-4) {
+        CENTER_LABEL_CAM_FWD.set(0, 1, 0).applyQuaternion(camera.quaternion);
+        CENTER_LABEL_CAM_FWD.y = 0;
+      }
+      if (CENTER_LABEL_CAM_FWD.lengthSq() < 1e-6) {
+        CENTER_LABEL_CAM_FWD.set(0, 0, -1);
+      } else {
+        CENTER_LABEL_CAM_FWD.normalize();
+      }
+      CENTER_LABEL_CAM_RIGHT.crossVectors(CENTER_LABEL_CAM_FWD, CENTER_LABEL_WORLD_UP).normalize();
+      grp.rotation.y = Math.atan2(-CENTER_LABEL_CAM_RIGHT.z, CENTER_LABEL_CAM_RIGHT.x);
     }
-    if (CENTER_LABEL_CAM_FWD.lengthSq() < 1e-6) {
-      CENTER_LABEL_CAM_FWD.set(0, 0, -1);
-    } else {
-      CENTER_LABEL_CAM_FWD.normalize();
+
+    // 僅於金探子飛行高度 < 5m 時顯示上蓋閘門位置與數字
+    if (topGatesGroupRef.current) {
+      topGatesGroupRef.current.visible = avatarState.position.y < 5;
     }
-    CENTER_LABEL_CAM_RIGHT.crossVectors(CENTER_LABEL_CAM_FWD, CENTER_LABEL_WORLD_UP).normalize();
-    grp.rotation.y = Math.atan2(-CENTER_LABEL_CAM_RIGHT.z, CENTER_LABEL_CAM_RIGHT.x);
   });
 
   const rotZ =
@@ -613,6 +663,8 @@ function CenterMiniMarker({
           : 0;
 
   const sideFaces = customGeomMeta?.sideFaces ?? [];
+  const topY = customGeomMeta?.topY ?? 0.5;
+  const topGates = customGeomMeta?.topGates ?? [];
 
   return (
     <group ref={markerGroupRef} position={position} scale={scale}>
@@ -631,6 +683,57 @@ function CenterMiniMarker({
           )}
           <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.28} />
         </mesh>
+      )}
+
+      {/* 上蓋閘門標示（金探子高度 < 5m 顯示：當前閘門放水平數字，同中心其他閘門以灰色小點代表） */}
+      {topGates.length > 0 && (
+        <group ref={topGatesGroupRef} visible={false}>
+          {topGates.map((dot) =>
+            dot.gateNum === activeGateNum ? (
+              <mesh
+                key={dot.gateNum}
+                position={[dot.x, topY + 0.028, dot.z]}
+                rotation={[-Math.PI / 2, 0, 0]}
+                renderOrder={11}
+              >
+                <planeGeometry args={[0.38, 0.38]} />
+                <meshBasicMaterial
+                  map={activeGateTex}
+                  transparent
+                  alphaTest={0.05}
+                  depthTest
+                  depthWrite={false}
+                  polygonOffset
+                  polygonOffsetFactor={-2}
+                  polygonOffsetUnits={-2}
+                  side={THREE.DoubleSide}
+                  toneMapped={false}
+                />
+              </mesh>
+            ) : (
+              <mesh
+                key={dot.gateNum}
+                position={[dot.x, topY + 0.024, dot.z]}
+                rotation={[-Math.PI / 2, 0, 0]}
+                renderOrder={10}
+              >
+                <circleGeometry args={[0.072, 16]} />
+                <meshBasicMaterial
+                  color="#64748b"
+                  transparent
+                  opacity={0.78}
+                  depthTest
+                  depthWrite={false}
+                  polygonOffset
+                  polygonOffsetFactor={-2}
+                  polygonOffsetUnits={-2}
+                  side={THREE.DoubleSide}
+                  toneMapped={false}
+                />
+              </mesh>
+            )
+          )}
+        </group>
       )}
 
       {/* 每個側面的正中央：黑色襯線體英文標籤 */}
@@ -856,9 +959,10 @@ function GateHexagram({
         </Text>
       </Billboard>
 
-      {/* 第 5 層：所屬中心立體示意（直接使用 bodygraph.glb 中心模型＋頂面水平旋轉英文名） */}
+      {/* 第 5 層：所屬中心立體示意（直接使用 bodygraph.glb 中心模型＋側面英文名＋低空上蓋閘門標示） */}
       <CenterMiniMarker
         centerId={gate.centerId}
+        activeGateNum={gate.gate}
         shape={centerInfo.shape}
         color={centerInfo.color}
         position={centerPos}
@@ -924,22 +1028,54 @@ export function MandalaRing3D() {
 
   const centerMap = useMemo(() => Object.fromEntries(CENTERS.map((c) => [c.id, c])), []);
 
-  // 從 bodygraph.glb 抽取 9 個中心模型幾何與各側面正中央資訊
+  // 從 bodygraph.glb 抽取 9 個中心模型幾何、各側面正中央資訊與各中心上蓋的閘門相對位置
   const { scene: bodyGraphScene } = useGLTF(BODYGRAPH_GLB_URL);
   const centerGeometries = useMemo(() => {
     bodyGraphScene.updateMatrixWorld(true);
-    const map: Partial<Record<CenterId, CenterMarkerGeomMeta>> = {};
-    const rotMat = new THREE.Matrix4();
+    const centerMeshMap: Partial<Record<CenterId, THREE.Mesh>> = {};
+    const gateWorldPosMap = new Map<number, THREE.Vector3>();
+
     bodyGraphScene.traverse((obj: THREE.Object3D) => {
       const mesh = obj as THREE.Mesh;
       if (!mesh.isMesh || !mesh.geometry) return;
       const cid = CENTER_NAME_TO_ID[mesh.name.toLowerCase()];
-      if (!cid || map[cid]) return;
+      if (cid && !centerMeshMap[cid]) {
+        centerMeshMap[cid] = mesh;
+        return;
+      }
+      const gateMatch =
+        mesh.name.match(/^Gate_(\d+)$/i) ?? mesh.parent?.name?.match(/^Gate_(\d+)$/i);
+      if (gateMatch) {
+        const gNum = Number(gateMatch[1]);
+        if (!gateWorldPosMap.has(gNum)) {
+          const gBox = new THREE.Box3().setFromObject(mesh);
+          const gCenter = new THREE.Vector3();
+          gBox.getCenter(gCenter);
+          gateWorldPosMap.set(gNum, gCenter);
+        }
+      }
+    });
+
+    const map: Partial<Record<CenterId, CenterMarkerGeomMeta>> = {};
+    const rotMat = new THREE.Matrix4();
+    for (const [cidKey, mesh] of Object.entries(centerMeshMap)) {
+      const cid = cidKey as CenterId;
+      if (!mesh) continue;
+
+      const worldBox = new THREE.Box3().setFromObject(mesh);
+      const worldCenter = new THREE.Vector3();
+      const worldSize = new THREE.Vector3();
+      worldBox.getCenter(worldCenter);
+      worldBox.getSize(worldSize);
+      const worldMaxDim = Math.max(worldSize.x, worldSize.y, worldSize.z, 0.001);
+      const worldToNorm = 2.1 / worldMaxDim;
+
       const geom = mesh.geometry.clone();
       // 只套用該物件在 GLB 中的真實世界旋轉（不含額外翻轉）
       rotMat.extractRotation(mesh.matrixWorld);
       geom.applyMatrix4(rotMat);
       geom.computeBoundingBox();
+      let topY = 0.5;
       if (geom.boundingBox) {
         const size = new THREE.Vector3();
         const center = new THREE.Vector3();
@@ -949,11 +1085,26 @@ export function MandalaRing3D() {
         const maxDim = Math.max(size.x, size.y, size.z, 0.001);
         const normScale = 2.1 / maxDim;
         geom.scale(normScale, normScale, normScale);
+        topY = (size.y * normScale) / 2;
       }
+
       const expectedSides = TRIANGLE_CENTER_IDS.has(cid) ? 3 : 4;
       const sideFaces = extractCenterSideFaces(geom, expectedSides);
-      map[cid] = { geometry: geom, sideFaces };
-    });
+
+      // 將屬於此中心的各閘門座標投影到正規化中心上蓋平面（三角形略向內縮避免超出尖角）
+      const insetRatio = TRIANGLE_CENTER_IDS.has(cid) ? 0.3 : 0.22;
+      const topGates: CenterTopGateDot[] = [];
+      for (const [gNum, gWorldPos] of gateWorldPosMap.entries()) {
+        if (GATE_BY_NUMBER[gNum]?.centerId !== cid) continue;
+        topGates.push({
+          gateNum: gNum,
+          x: (gWorldPos.x - worldCenter.x) * worldToNorm * (1 - insetRatio),
+          z: (gWorldPos.z - worldCenter.z) * worldToNorm * (1 - insetRatio),
+        });
+      }
+
+      map[cid] = { geometry: geom, sideFaces, topY, topGates };
+    }
     return map;
   }, [bodyGraphScene]);
 

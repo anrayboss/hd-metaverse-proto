@@ -482,6 +482,20 @@ export function SceneStudioPanel() {
     setConfig(paletteValues);
   }, [paletteValues, setConfig]);
 
+  // 熱鍵 Shift + R 快速切換尺規（尺寸＋座標）顯示
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.shiftKey && e.code === 'KeyR') {
+        e.preventDefault();
+        const cur = useSceneConfigStore.getState().showRuler;
+        useSceneConfigStore.getState().setShowRuler(!cur);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   // 滑鼠移到任一參數列（標籤或數字框）上時，直接用滾輪微調數值（按住 Shift 為 5 倍步進）
   useEffect(() => {
     if (!gearOpen) return;
@@ -673,7 +687,7 @@ export function SceneStudioPanel() {
                     style={{ fontSize: `${Math.max(11, studioFontSize)}px` }}
                   >
                     <label className="studio-pinned-bar__ruler">
-                      <span>📏 顯示尺規 (懸停長寬高)</span>
+                      <span>📏 顯示尺規 (Shift+R)</span>
                       <input
                         type="checkbox"
                         checked={showRuler}
@@ -752,7 +766,7 @@ export function SceneStudioPanel() {
                     </div>
                     <div className="studio-gear-hint__line">
                       <code>W A S D</code> 移動 · <code>Q / E</code> 升降 · <code>Shift</code> 衝刺 ·{' '}
-                      <code>Shift + C</code> 電影待機
+                      <code>Shift + C</code> 電影待機 · <code>Shift + R</code> 尺規
                     </div>
                   </>
                 )}
