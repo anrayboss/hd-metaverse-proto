@@ -45,6 +45,7 @@ export interface SceneConfig {
   junctionSphereRadius: number;
   rootSideChannelOffsetZ: number;
   throatTopChannelOffsetZ: number;
+  gate55ChannelOffsetZ: number;
   // 微中子流場
   neutrinoPointSize: number;
   neutrinoOpacity: number;
@@ -134,6 +135,7 @@ interface SceneConfigState {
 const rawInitial = initialConfig as unknown as Partial<SceneConfig>;
 export const DEFAULT_SCENE_CONFIG: SceneConfig = {
   ...(rawInitial as SceneConfig),
+  gate55ChannelOffsetZ: rawInitial.gate55ChannelOffsetZ ?? 0,
   gateDigitOffsets: { ...(rawInitial.gateDigitOffsets ?? {}) },
 };
 

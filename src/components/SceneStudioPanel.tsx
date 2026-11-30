@@ -128,7 +128,7 @@ const PALETTE_KEYS = [
 type PaletteKey = (typeof PALETTE_KEYS)[number];
 type StudioNumericKey = Exclude<
   keyof SceneConfig,
-  PaletteKey | 'gateDigitOffsets' | 'rootSideChannelOffsetZ'
+  PaletteKey | 'gateDigitOffsets' | 'rootSideChannelOffsetZ' | 'throatTopChannelOffsetZ'
 >;
 
 interface ParamSpec {
@@ -181,7 +181,7 @@ const STUDIO_PARAM_SPECS: Record<StudioNumericKey, ParamSpec> = {
   channelPulseSpeed: { min: 0.05, max: 2.0, step: 0.05, label: '微中子流速' },
   channelRingOpacity: { min: 0, max: 1, step: 0.02, label: '管內導光環濃度' },
   junctionSphereRadius: { min: 0.1, max: 0.9, step: 0.02, label: '34/10 匯流點半徑' },
-  throatTopChannelOffsetZ: { min: -3.0, max: 3.0, step: 0.05, label: '16/35 閘門管子位移 Z' },
+  gate55ChannelOffsetZ: { min: -3.0, max: 3.0, step: 0.05, label: '55 閘門管子位移 Z' },
   // 1/64 閘門走廊
   corridorWallHeight: { min: 2, max: 14, step: 0.2, label: '透明牆高度' },
   corridorWallOpacity: { min: 0.02, max: 0.6, step: 0.02, label: '透明牆濃度' },
@@ -264,7 +264,9 @@ export function SceneStudioPanel() {
   const studioFontSize = useSceneConfigStore((s) => s.config.studioFontSize);
 
   const [gearOpen, setGearOpen] = useState(false);
+  const [activeLevaPanel, setActiveLevaPanel] = useState<'studio' | 'palette' | null>(null);
   const studioWrapRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
 
   // 用 useState 鎖定 store 參考，使其生命週期與 useControls 內部 useState 一致，避免 Vite HMR 時不同步導致面板變空隱藏
   const rawStudioStore = useCreateStore();
@@ -301,7 +303,7 @@ export function SceneStudioPanel() {
           codonTokenY: numCtrl('codonTokenY'),
           avatarMinY: numCtrl('avatarMinY'),
         },
-        { collapsed: false }
+        { collapsed: true }
       ),
       '人體圖與九中心': folder(
         {
@@ -326,7 +328,7 @@ export function SceneStudioPanel() {
           channelPulseSpeed: numCtrl('channelPulseSpeed'),
           channelRingOpacity: numCtrl('channelRingOpacity'),
           junctionSphereRadius: numCtrl('junctionSphereRadius'),
-          throatTopChannelOffsetZ: numCtrl('throatTopChannelOffsetZ'),
+          gate55ChannelOffsetZ: numCtrl('gate55ChannelOffsetZ'),
         },
         { collapsed: true }
       ),
@@ -420,7 +422,7 @@ export function SceneStudioPanel() {
           colorBodyGraphGateDefined: { value: DEFAULT_SCENE_CONFIG.colorBodyGraphGateDefined, label: '3D 定義閘門數字色 (備用)' },
           colorBodyGraphGateUndefined: { value: DEFAULT_SCENE_CONFIG.colorBodyGraphGateUndefined, label: '3D 人體圖閘門數字色' },
         },
-        { collapsed: false }
+        { collapsed: true }
       ),
       '九中心色碼': folder(
         {
@@ -480,6 +482,7 @@ export function SceneStudioPanel() {
 
   // 滑鼠移到任一參數列（標籤或數字框）上時，直接用滾輪微調數值（按住 Shift 為 5 倍步進）
   useEffect(() => {
+    if (!gearOpen) return;
     const wrap = studioWrapRef.current;
     if (!wrap) return;
 
@@ -533,7 +536,63 @@ export function SceneStudioPanel() {
 
     wrap.addEventListener('wheel', handleWheel, { passive: false });
     return () => wrap.removeEventListener('wheel', handleWheel);
-  }, [setStudio]);
+  }, [setStudio, gearOpen, displayMode]);
+
+  // 調參面板與調色盤內部各摺疊資料夾套用展開互斥（展開其中一個時自動收合其他同層資料夾）
+  useEffect(() => {
+    if (!gearOpen) return;
+    const dock = dockRef.current;
+    if (!dock) return;
+
+    const isLevaFolder = (el: Element | null): el is HTMLElement =>
+      el instanceof HTMLElement && el.style.getPropertyValue('--leva-colors-folderWidgetColor') !== '';
+
+    const isChevronCollapsed = (titleEl: Element | null): boolean => {
+      const svg = titleEl?.querySelector('svg');
+      if (!svg) return true;
+      const tr = svg.style.transform || window.getComputedStyle(svg).transform;
+      // Leva 收合時設 inline style transform: rotate(-90deg)
+      if (svg.style.transform) return svg.style.transform.includes('-90');
+      return tr !== 'none' && tr !== 'matrix(1, 0, 0, 1, 0, 0)';
+    };
+
+    const handleClickCapture = (e: MouseEvent) => {
+      // 忽略由本互斥邏輯觸發的程式點擊，避免遞迴
+      if (!e.isTrusted) return;
+      if (!(e.target instanceof Element)) return;
+
+      // 往上尋找是否點在 Leva Folder 的標題列（Folder 的第一個子元素）
+      let node: HTMLElement | null = e.target as HTMLElement;
+      let clickedFolder: HTMLElement | null = null;
+      let clickedTitle: HTMLElement | null = null;
+      while (node && node !== dock) {
+        const parent: HTMLElement | null = node.parentElement;
+        if (isLevaFolder(parent) && parent.firstElementChild === node) {
+          clickedFolder = parent;
+          clickedTitle = node;
+          break;
+        }
+        node = parent;
+      }
+
+      if (!clickedFolder || !clickedTitle) return;
+      // 只有當點擊的是「目前收合中（即將展開）」的資料夾時，才收合其他同層已展開資料夾
+      if (!isChevronCollapsed(clickedTitle)) return;
+
+      const siblingsContainer = clickedFolder.parentElement;
+      if (!siblingsContainer) return;
+      for (const child of Array.from(siblingsContainer.children)) {
+        if (child === clickedFolder || !isLevaFolder(child)) continue;
+        const sibTitle = child.firstElementChild as HTMLElement | null;
+        if (sibTitle && !isChevronCollapsed(sibTitle)) {
+          sibTitle.click();
+        }
+      }
+    };
+
+    dock.addEventListener('click', handleClickCapture, true);
+    return () => dock.removeEventListener('click', handleClickCapture, true);
+  }, [gearOpen]);
 
   const dockWidthPx = Math.round(280 * Math.max(1, studioFontSize / 11));
   const levaTheme = useMemo(
@@ -581,85 +640,91 @@ export function SceneStudioPanel() {
           </svg>
         </button>
 
-        {/* 以 display 控制顯隱而非 unmount，確保 Leva store 狀態不遺失 */}
-        <div
-          className="studio-leva-dock"
-          style={{
-            width: `${dockWidthPx}px`,
-            display: gearOpen ? 'flex' : 'none',
-          }}
-        >
-          {/* 原左上品牌標題 */}
-          <div className="studio-gear-brand">
-            <span className="hud-brand__dot" />
-            <div>
-              <div className="studio-gear-brand__title">人類設計宇宙｜1/64 閘門走廊</div>
-              <div className="studio-gear-brand__sub">鳥瞰曼陀羅 · 瑞士星曆表 30 星體跑圖</div>
+        {/* 僅於開啟齒輪選單時掛載 LevaPanel（store 由外層鎖定保留狀態），徹底避免 display:none 導致初次開啟高度量測為 0 而文字重疊 */}
+        {gearOpen && (
+          <div
+            ref={dockRef}
+            className="studio-leva-dock"
+            style={{ width: `${dockWidthPx}px` }}
+          >
+            {/* 原左上品牌標題 */}
+            <div className="studio-gear-brand">
+              <span className="hud-brand__dot" />
+              <div>
+                <div className="studio-gear-brand__title">人類設計宇宙｜1/64 閘門走廊</div>
+                <div className="studio-gear-brand__sub">鳥瞰曼陀羅 · 瑞士星曆表 30 星體跑圖</div>
+              </div>
             </div>
-          </div>
 
-          <DisplayModeDockPanel fontSize={studioFontSize} />
+            <DisplayModeDockPanel fontSize={studioFontSize} />
 
-          {import.meta.env.DEV && displayMode === 'universe-3d' && (
-            <div
-              ref={studioWrapRef}
-              className="studio-leva-dock__studio-wrap"
-              title="滑鼠移至任一參數上滾動滾輪或左右拖曳即可調整（按住 Shift 加速 5 倍）"
-            >
+            {import.meta.env.DEV && displayMode === 'universe-3d' && (
+              <div
+                ref={studioWrapRef}
+                className="studio-leva-dock__studio-wrap"
+                title="滑鼠移至任一參數上滾動滾輪或左右拖曳即可調整（按住 Shift 加速 5 倍）"
+              >
+                <LevaPanel
+                  store={studioStore}
+                  theme={levaTheme}
+                  fill
+                  collapsed={{
+                    collapsed: activeLevaPanel !== 'studio',
+                    onChange: (c) => setActiveLevaPanel(c ? null : 'studio'),
+                  }}
+                  neverHide
+                  titleBar={{ title: '🎛️ 場景調參 Studio', drag: false, filter: true }}
+                />
+              </div>
+            )}
+
+            {import.meta.env.DEV && (
               <LevaPanel
-                store={studioStore}
+                store={paletteStore}
                 theme={levaTheme}
                 fill
-                collapsed={true}
+                collapsed={{
+                  collapsed: activeLevaPanel !== 'palette',
+                  onChange: (c) => setActiveLevaPanel(c ? null : 'palette'),
+                }}
                 neverHide
-                titleBar={{ title: '🎛️ 場景調參 Studio', drag: false, filter: true }}
+                titleBar={{ title: '🎨 全站調色盤 (2D / 3D)', drag: false, filter: true }}
               />
-            </div>
-          )}
+            )}
 
-          {import.meta.env.DEV && (
-            <LevaPanel
-              store={paletteStore}
-              theme={levaTheme}
-              fill
-              collapsed={true}
-              neverHide
-              titleBar={{ title: '🎨 全站調色盤 (2D / 3D)', drag: false, filter: true }}
-            />
-          )}
-
-          {/* 原左下操作提示（與人體圖內部退出鈕） */}
-          {displayMode === 'universe-3d' && (
-            <div className="studio-gear-hint">
-              {interiorSpace ? (
-                <>
-                  <div className="studio-gear-hint__line">
-                    <strong>人體圖內部漫遊</strong>｜<code>W A S D</code> 穿梭九中心與通道 ·{' '}
-                    <code>Q / E</code> 升降
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-primary controls-hint__exit-btn"
-                    style={{ width: '100%', marginTop: 6 }}
-                    onClick={exitInteriorSpace}
-                  >
-                    退出人體圖內部空間 (Esc)
-                  </button>
-                </>
-              ) : (
-                <>
-                  <div className="studio-gear-hint__line">
-                    <strong>操作提示</strong>｜點擊任一卦象或 1/64 扇形進入走廊
-                  </div>
-                  <div className="studio-gear-hint__line">
-                    <code>W A S D</code> 移動 · <code>Q / E</code> 升降 · <code>Shift</code> 衝刺 ·{' '}
-                    <code>Shift + C</code> 電影待機
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-        </div>
+            {/* 原左下操作提示（與人體圖內部退出鈕） */}
+            {displayMode === 'universe-3d' && (
+              <div className="studio-gear-hint">
+                {interiorSpace ? (
+                  <>
+                    <div className="studio-gear-hint__line">
+                      <strong>人體圖內部漫遊</strong>｜<code>W A S D</code> 穿梭九中心與通道 ·{' '}
+                      <code>Q / E</code> 升降
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-primary controls-hint__exit-btn"
+                      style={{ width: '100%', marginTop: 6 }}
+                      onClick={exitInteriorSpace}
+                    >
+                      退出人體圖內部空間 (Esc)
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div className="studio-gear-hint__line">
+                      <strong>操作提示</strong>｜點擊任一卦象或 1/64 扇形進入走廊
+                    </div>
+                    <div className="studio-gear-hint__line">
+                      <code>W A S D</code> 移動 · <code>Q / E</code> 升降 · <code>Shift</code> 衝刺 ·{' '}
+                      <code>Shift + C</code> 電影待機
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {displayMode === 'universe-3d' && hoveredRuler && (

@@ -277,7 +277,7 @@ function ChannelConduit({
         document.body.style.cursor = 'auto';
       }}
     >
-      {/* 前半段斜口中空管：Gate A 外牆 → 中點 */}
+      {/* 前半段斜口中空管：Gate A 外牆 → 中點（始終保持 0% 透明度／完全不透明） */}
       <mesh geometry={geomA}>
         <meshStandardMaterial
           color={activeA ? activeColor : inactiveColor}
@@ -286,12 +286,12 @@ function ChannelConduit({
           roughness={0.35}
           metalness={0.25}
           side={THREE.DoubleSide}
-          transparent={isInInterior}
-          opacity={isInInterior ? config.centerInteriorOpacity : 1}
+          transparent={false}
+          opacity={1}
         />
       </mesh>
 
-      {/* 後半段斜口中空管：中點 → Gate B 外牆 */}
+      {/* 後半段斜口中空管：中點 → Gate B 外牆（始終保持 0% 透明度／完全不透明） */}
       <mesh geometry={geomB}>
         <meshStandardMaterial
           color={activeB ? activeColor : inactiveColor}
@@ -300,8 +300,8 @@ function ChannelConduit({
           roughness={0.35}
           metalness={0.25}
           side={THREE.DoubleSide}
-          transparent={isInInterior}
-          opacity={isInInterior ? config.centerInteriorOpacity : 1}
+          transparent={false}
+          opacity={1}
         />
       </mesh>
 
@@ -649,11 +649,11 @@ function BodyGraphGateNumbers3D({
           <group
             key={gateNum}
             name={`GateDigit_${gateNum}`}
-            position={[digitX, surfaceY + 0.015, digitZ]}
+            position={[digitX, surfaceY + 0.024, digitZ]}
           >
             {/* 編輯模式下的半透明拖曳輔助底框 */}
             {editGateDigits && !isInInterior && (
-              <mesh position={[0, -0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <mesh position={[0, -0.002, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={9}>
                 <circleGeometry args={[size * 0.56, 20]} />
                 <meshBasicMaterial
                   color={isDraggingThis ? '#f59e0b' : '#38bdf8'}
@@ -667,12 +667,13 @@ function BodyGraphGateNumbers3D({
 
             <mesh
               rotation={[-Math.PI / 2, 0, 0]}
+              renderOrder={10}
               onPointerDown={(e) => {
                 if (!editGateDigits || isInInterior) return;
                 e.stopPropagation();
                 const grp = groupRef.current;
                 if (!grp) return;
-                const worldPos = new THREE.Vector3(digitX, surfaceY + 0.015, digitZ);
+                const worldPos = new THREE.Vector3(digitX, surfaceY + 0.024, digitZ);
                 grp.localToWorld(worldPos);
                 const hitLocal = e.point.clone();
                 grp.worldToLocal(hitLocal);
@@ -708,7 +709,17 @@ function BodyGraphGateNumbers3D({
               }}
             >
               <planeGeometry args={[size, size]} />
-              <meshBasicMaterial map={tex} transparent depthWrite={false} toneMapped={false} />
+              <meshBasicMaterial
+                map={tex}
+                transparent
+                alphaTest={0.05}
+                depthTest
+                depthWrite={false}
+                polygonOffset
+                polygonOffsetFactor={-2}
+                polygonOffsetUnits={-2}
+                toneMapped={false}
+              />
             </mesh>
           </group>
         );
@@ -1129,10 +1140,12 @@ function SplineAtriumBodyGraph({
         const rawE = gatePositions[ch.gates[1]];
         const rootDz = config.rootSideChannelOffsetZ ?? 0;
         const throatDz = config.throatTopChannelOffsetZ ?? 0;
+        const gate55Dz = config.gate55ChannelOffsetZ ?? 0;
         const shiftEndpoint = (gateNum: number, pt: THREE.Vector3) => {
           let dz = 0;
           if (ROOT_SIDE_SHIFT_GATES.has(gateNum)) dz += rootDz;
           if (THROAT_TOP_SHIFT_GATES.has(gateNum)) dz += throatDz;
+          if (gateNum === 55) dz += gate55Dz;
           return dz !== 0 ? new THREE.Vector3(pt.x, pt.y, pt.z + dz) : pt;
         };
         const shiftedS = shiftEndpoint(ch.gates[0], rawS);
