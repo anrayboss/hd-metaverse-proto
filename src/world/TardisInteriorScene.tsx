@@ -1,21 +1,25 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CENTERS, CHANNELS, CenterId, ChannelInfo } from '../data/mandalaData';
 import { useWorldStore } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
-import { bodyGraphGateLocalOffsets } from './bodyGraphBounds';
+import {
+  bodyGraphGateLocalOffsets,
+  ensureRevolvingDoor,
+  subscribeRevolvingDoor,
+} from './bodyGraphBounds';
 
 const CENTER_TARDIS_META: Record<CenterId, { en: string; theme: string }> = {
   head: { en: 'Head', theme: '天文台' },
   ajna: { en: 'Ajna', theme: '資料中心' },
   throat: { en: 'Throat', theme: '露天劇場' },
   g: { en: 'Self', theme: '圓形祭壇' },
-  ego: { en: 'Heart', theme: '心臟中心' },
-  solar: { en: 'Solar Plexus', theme: '汪洋' },
+  ego: { en: 'Heart', theme: '拳擊擂台' },
+  solar: { en: 'Solar Plexus', theme: '汪洋大海' },
   spleen: { en: 'Spleen', theme: '武道館' },
   sacral: { en: 'Sacral', theme: '創意工坊' },
-  root: { en: 'Root', theme: '根中心' },
+  root: { en: 'Root', theme: '蒸汽火車頭' },
 };
 
 export interface CenterChannelPortal {
@@ -62,6 +66,36 @@ interface WallGateOpening {
   height: number;
   bays: CenterChannelPortal[];
 }
+
+export interface CenterRevolvingDoor {
+  centerId: CenterId;
+  gate: number;
+  vertexIndex: number;
+  x: number;
+  z: number;
+  radius: number;
+  height: number;
+  /** 由尖端指向內室中央的單位向量 */
+  inwardX: number;
+  inwardZ: number;
+  faceRotY: number;
+  portals: CenterChannelPortal[];
+}
+
+/**
+ * 位於九中心尖端（三角形／菱形頂點）之尖角閘門 → 改設為旋轉門（對應 getCenterPolygonVertices 頂點索引）
+ * 註：薦骨 34 閘門位於正方形平牆上，維持原本三道門並排
+ */
+const CORNER_APEX_GATES: Partial<Record<CenterId, Record<number, number>>> = {
+  ajna: { 43: 1 },
+  g: { 1: 0, 10: 1, 2: 2, 25: 3 },
+  spleen: { 57: 2 },
+  solar: { 6: 1 },
+  ego: { 51: 0, 40: 1, 21: 2 },
+};
+
+const REVOLVING_DOOR_RADIUS = 2.35;
+const REVOLVING_DOOR_HEIGHT = 4.35;
 
 /**
  * 依九中心在人體圖中的真實幾何輪廓產生 XZ 平面多邊形頂點（-Z = 頭頂北方、+Z = 根中心南方、-X = 脾臟西方、+X = 情緒東方）
@@ -175,7 +209,8 @@ export function isOutsideCenterPolygon(
 }
 
 /**
- * 依據 bodygraph.glb 的閘門方塊相對座標，將該中心所有閘門精準投影到對應多邊形牆面上並挖出不重疊門洞
+ * 依據 bodygraph.glb 的閘門方塊相對座標，將該中心所有閘門精準投影到對應多邊形牆面上並挖出不重疊門洞；
+ * 位於尖端的尖角閘門則改設為頂點旋轉門，並將相鄰兩面牆在尖端處退縮避讓
  */
 function buildCenterWallLayout(
   centerId: CenterId,
@@ -184,7 +219,9 @@ function buildCenterWallLayout(
   verts: Array<[number, number]>;
   edges: WallEdge[];
   openingsByEdge: WallGateOpening[][];
+  edgeTrims: Array<{ trimStart: number; trimEnd: number }>;
   portals: CenterChannelPortal[];
+  revolvingDoors: CenterRevolvingDoor[];
 } {
   const centerInfo = CENTERS.find((c) => c.id === centerId) ?? CENTERS[0];
   const centerMap = Object.fromEntries(CENTERS.map((c) => [c.id, c])) as Record<
@@ -194,8 +231,69 @@ function buildCenterWallLayout(
   const verts = getCenterPolygonVertices(centerId, roomRadius);
   const edges = getPolygonEdges(verts);
   const gateOffsets = bodyGraphGateLocalOffsets[centerId] ?? {};
+  const apexMap = CORNER_APEX_GATES[centerId] ?? {};
 
-  // 先求每個閘門歸屬哪一面牆與在該牆上的位置 u
+  // 先建立位於尖端的旋轉門，並記錄哪些頂點已被旋轉門佔用
+  const occupiedVertices = new Set<number>();
+  const revolvingDoors: CenterRevolvingDoor[] = [];
+
+  for (const [gateStr, vIdx] of Object.entries(apexMap)) {
+    const gate = Number(gateStr);
+    const v = verts[vIdx];
+    if (!v) continue;
+    const chList = CHANNELS.filter(
+      (ch) =>
+        (ch.centers[0] === centerId && ch.gates[0] === gate) ||
+        (ch.centers[1] === centerId && ch.gates[1] === gate)
+    );
+    if (chList.length === 0) continue;
+
+    occupiedVertices.add(vIdx);
+    const [vx, vz] = v;
+    const distToOrigin = Math.hypot(vx, vz) || 1;
+    const inwardX = -vx / distToOrigin;
+    const inwardZ = -vz / distToOrigin;
+    const faceRotY = Math.atan2(inwardX, inwardZ);
+
+    const doorPortals: CenterChannelPortal[] = chList.map((ch) => {
+      const isFirst = ch.centers[0] === centerId;
+      return {
+        channel: ch,
+        fromCenter: centerId,
+        toCenter: isFirst ? ch.centers[1] : ch.centers[0],
+        fromGate: isFirst ? ch.gates[0] : ch.gates[1],
+        toGate: isFirst ? ch.gates[1] : ch.gates[0],
+        enterFromEnd: isFirst ? 'start' : 'end',
+        x: vx,
+        z: vz,
+        inwardX,
+        inwardZ,
+        faceRotY,
+        bayWidth: REVOLVING_DOOR_RADIUS * 2,
+      };
+    });
+
+    revolvingDoors.push({
+      centerId,
+      gate,
+      vertexIndex: vIdx,
+      x: vx,
+      z: vz,
+      radius: REVOLVING_DOOR_RADIUS,
+      height: REVOLVING_DOOR_HEIGHT,
+      inwardX,
+      inwardZ,
+      faceRotY,
+      portals: doorPortals,
+    });
+  }
+
+  const edgeTrims = edges.map((_, ei) => ({
+    trimStart: occupiedVertices.has(ei) ? REVOLVING_DOOR_RADIUS * 0.92 : 0,
+    trimEnd: occupiedVertices.has((ei + 1) % verts.length) ? REVOLVING_DOOR_RADIUS * 0.92 : 0,
+  }));
+
+  // 再求其餘平牆閘門歸屬哪一面牆與在該牆上的位置 u
   type DraftOpening = {
     gate: number;
     edgeIndex: number;
@@ -205,6 +303,7 @@ function buildCenterWallLayout(
   const perEdgeDrafts: DraftOpening[][] = edges.map(() => []);
 
   for (const gate of centerInfo.gates) {
+    if (apexMap[gate] !== undefined) continue;
     const chList = CHANNELS.filter(
       (ch) =>
         (ch.centers[0] === centerId && ch.gates[0] === gate) ||
@@ -235,8 +334,12 @@ function buildCenterWallLayout(
     let bestDistSq = Infinity;
 
     for (const e of edges) {
+      const trim = edgeTrims[e.index];
+      const minClamp = Math.max(e.length * 0.08, trim.trimStart + 1.2);
+      const maxClamp = Math.min(e.length * 0.92, e.length - trim.trimEnd - 1.2);
       const proj = (px - e.ax) * e.dx + (pz - e.az) * e.dz;
-      const clampedU = THREE.MathUtils.clamp(proj, e.length * 0.08, e.length * 0.92);
+      const clampedU =
+        minClamp < maxClamp ? THREE.MathUtils.clamp(proj, minClamp, maxClamp) : e.length * 0.5;
       const cx = e.ax + e.dx * clampedU;
       const cz = e.az + e.dz * clampedU;
       const dSq = (px - cx) * (px - cx) + (pz - cz) * (pz - cz);
@@ -261,14 +364,16 @@ function buildCenterWallLayout(
 
   for (let ei = 0; ei < edges.length; ei++) {
     const e = edges[ei];
+    const trim = edgeTrims[ei];
     const drafts = perEdgeDrafts[ei];
     if (drafts.length === 0) continue;
 
     drafts.sort((a, b) => a.uTarget - b.uTarget);
 
-    // 依單牆容納寬度計算每個閘門門洞寬度並解開重疊
-    const cornerPad = Math.min(1.8, e.length * 0.08);
-    const usableLen = Math.max(2, e.length - cornerPad * 2);
+    // 依單牆容納寬度計算每個閘門門洞寬度並解開重疊（避開尖端旋轉門退縮區）
+    const startPad = Math.max(Math.min(1.8, e.length * 0.08), trim.trimStart + 0.8);
+    const endPad = Math.max(Math.min(1.8, e.length * 0.08), trim.trimEnd + 0.8);
+    const usableLen = Math.max(2, e.length - startPad - endPad);
     const gap = 0.85;
     const rawWidths = drafts.map((d) =>
       d.channels.length > 1 ? Math.min(2.45 * d.channels.length, 6.8) : 3.1
@@ -285,7 +390,7 @@ function buildCenterWallLayout(
       const halfW = widths[i] * 0.5;
       const minU =
         i === 0
-          ? cornerPad + halfW
+          ? startPad + halfW
           : centers[i - 1] + widths[i - 1] * 0.5 + effGap + halfW;
       if (centers[i] < minU) centers[i] = minU;
     }
@@ -293,7 +398,7 @@ function buildCenterWallLayout(
       const halfW = widths[i] * 0.5;
       const maxU =
         i === drafts.length - 1
-          ? e.length - cornerPad - halfW
+          ? e.length - endPad - halfW
           : centers[i + 1] - widths[i + 1] * 0.5 - effGap - halfW;
       if (centers[i] > maxU) centers[i] = maxU;
     }
@@ -347,11 +452,11 @@ function buildCenterWallLayout(
     }
   }
 
-  return { verts, edges, openingsByEdge, portals };
+  return { verts, edges, openingsByEdge, edgeTrims, portals, revolvingDoors };
 }
 
 /**
- * 取得該中心牆面上所有通道傳送門位置（供 CameraRig 碰撞傳送與出生點對齊使用）
+ * 取得該中心平牆面上所有通道傳送門位置（供 CameraRig 碰撞傳送與出生點對齊使用）
  */
 export function getCenterChannelPortals(
   centerId: CenterId,
@@ -361,20 +466,34 @@ export function getCenterChannelPortals(
 }
 
 /**
- * 建立單面帶有真實閘門矩形挖空門洞的建築牆幾何（座標系：X ∈ [0, edgeLen]，Y ∈ [0, wallH]，Z = 0）
+ * 取得該中心尖端所有旋轉門資訊（供 CameraRig 距 1m 按 E 推動切換通道與進入通道使用）
+ */
+export function getCenterRevolvingDoors(
+  centerId: CenterId,
+  roomRadius: number
+): CenterRevolvingDoor[] {
+  return buildCenterWallLayout(centerId, roomRadius).revolvingDoors;
+}
+
+/**
+ * 建立單面帶有真實閘門矩形挖空門洞的建築牆幾何（座標系：X ∈ [trimStart, edgeLen - trimEnd]，Y ∈ [0, wallH]，Z = 0）
  */
 function buildWallWithOpeningsGeometry(
   edgeLen: number,
   wallH: number,
-  openings: WallGateOpening[]
+  openings: WallGateOpening[],
+  trimStart = 0,
+  trimEnd = 0
 ): THREE.ShapeGeometry {
+  const uMin = THREE.MathUtils.clamp(trimStart, 0, edgeLen * 0.45);
+  const uMax = THREE.MathUtils.clamp(edgeLen - trimEnd, uMin + 0.2, edgeLen);
   const shape = new THREE.Shape();
-  shape.moveTo(0, 0);
+  shape.moveTo(uMin, 0);
 
   const sorted = [...openings].sort((a, b) => a.uStart - b.uStart);
   for (const op of sorted) {
-    const u0 = THREE.MathUtils.clamp(op.uStart, 0.05, edgeLen - 0.05);
-    const u1 = THREE.MathUtils.clamp(op.uEnd, u0 + 0.1, edgeLen - 0.05);
+    const u0 = THREE.MathUtils.clamp(op.uStart, uMin + 0.05, uMax - 0.15);
+    const u1 = THREE.MathUtils.clamp(op.uEnd, u0 + 0.1, uMax - 0.05);
     const dh = Math.min(op.height, wallH - 0.5);
     shape.lineTo(u0, 0);
     shape.lineTo(u0, dh);
@@ -382,9 +501,9 @@ function buildWallWithOpeningsGeometry(
     shape.lineTo(u1, 0);
   }
 
-  shape.lineTo(edgeLen, 0);
-  shape.lineTo(edgeLen, wallH);
-  shape.lineTo(0, wallH);
+  shape.lineTo(uMax, 0);
+  shape.lineTo(uMax, wallH);
+  shape.lineTo(uMin, wallH);
   shape.closePath();
 
   return new THREE.ShapeGeometry(shape);
@@ -452,27 +571,33 @@ function PortalSign({
 }
 
 /**
- * 單面多邊形牆體（挖出對應閘門方塊開口＋上下發光邊條）
+ * 單面多邊形牆體（挖出對應閘門方塊開口＋上下發光邊條；尖端若有旋轉門則自動退縮避讓）
  */
 function PolygonWallSegment({
   edge,
   wallH,
   openings,
+  trimStart,
+  trimEnd,
   accentColor,
 }: {
   edge: WallEdge;
   wallH: number;
   openings: WallGateOpening[];
+  trimStart: number;
+  trimEnd: number;
   accentColor: string;
 }) {
   const wallGeom = useMemo(
-    () => buildWallWithOpeningsGeometry(edge.length, wallH, openings),
-    [edge.length, wallH, openings]
+    () => buildWallWithOpeningsGeometry(edge.length, wallH, openings, trimStart, trimEnd),
+    [edge.length, wallH, openings, trimStart, trimEnd]
   );
   useEffect(() => () => wallGeom.dispose(), [wallGeom]);
 
   // 將本地 +X 對齊牆面方向 (edge.dx, edge.dz)
   const rotY = Math.atan2(-edge.dz, edge.dx);
+  const beamLen = Math.max(0.2, edge.length - trimStart - trimEnd);
+  const beamCenterX = trimStart + beamLen * 0.5;
 
   return (
     <group position={[edge.ax, 0, edge.az]} rotation={[0, rotY, 0]}>
@@ -490,19 +615,182 @@ function PolygonWallSegment({
         />
       </mesh>
       {/* 牆頂發光輪廓樑 */}
-      <mesh position={[edge.length * 0.5, wallH, 0]}>
-        <boxGeometry args={[edge.length, 0.16, 0.22]} />
+      <mesh position={[beamCenterX, wallH, 0]}>
+        <boxGeometry args={[beamLen, 0.16, 0.22]} />
         <meshBasicMaterial color={accentColor} transparent opacity={0.85} />
       </mesh>
-      {/* 牆角柱 */}
-      <mesh position={[0, wallH * 0.5, 0]}>
-        <boxGeometry args={[0.32, wallH, 0.32]} />
+      {/* 牆角柱（若起點頂點裝設了尖角旋轉門，省略角柱以免擋門） */}
+      {trimStart <= 0.05 && (
+        <mesh position={[0, wallH * 0.5, 0]}>
+          <boxGeometry args={[0.32, wallH, 0.32]} />
+          <meshStandardMaterial
+            color={accentColor}
+            emissive={accentColor}
+            emissiveIntensity={0.45}
+          />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+/**
+ * 尖角閘門 3D 旋轉門：
+ * - 安裝在三角形／菱形中心尖端，中央樞軸＋上下圓環軌道＋N 片旋轉門扇
+ * - 距門 1m 內按 [E] 依 config.revolvingDoorSpeed (rad/s) 平滑推動旋轉並切換選定通道
+ */
+function RevolvingDoor3D({
+  door,
+  activeGateSet,
+  centerMap,
+  channelActiveColor,
+}: {
+  door: CenterRevolvingDoor;
+  activeGateSet: Set<number>;
+  centerMap: Record<string, (typeof CENTERS)[number]>;
+  channelActiveColor: string;
+}) {
+  const wingsRef = useRef<THREE.Group>(null);
+  const configSpeed = useSceneConfigStore((s) => s.config.revolvingDoorSpeed);
+  const runtime = useMemo(
+    () => ensureRevolvingDoor(door.centerId, door.gate, door.portals.length),
+    [door.centerId, door.gate, door.portals.length]
+  );
+
+  const [activeIndex, setActiveIndex] = useState(runtime.activeIndex);
+  useEffect(() => {
+    setActiveIndex(runtime.activeIndex);
+    return subscribeRevolvingDoor(() => {
+      setActiveIndex(runtime.activeIndex);
+    });
+  }, [runtime]);
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.08);
+    const diff = runtime.targetAngle - runtime.currentAngle;
+    if (Math.abs(diff) > 1e-4) {
+      const maxStep = Math.max(0.2, configSpeed) * dt;
+      if (Math.abs(diff) <= maxStep) {
+        runtime.currentAngle = runtime.targetAngle;
+      } else {
+        runtime.currentAngle += Math.sign(diff) * maxStep;
+      }
+    }
+    if (wingsRef.current) {
+      wingsRef.current.rotation.y = runtime.currentAngle;
+    }
+  });
+
+  const activePortal = door.portals[activeIndex % door.portals.length];
+  const isGateLit = activeGateSet.has(door.gate);
+  const isActiveChLit =
+    activeGateSet.has(activePortal.channel.gates[0]) &&
+    activeGateSet.has(activePortal.channel.gates[1]);
+  const accentColor = isActiveChLit
+    ? channelActiveColor
+    : isGateLit
+      ? '#f59e0b'
+      : '#38bdf8';
+  const toInfo = centerMap[activePortal.toCenter];
+  const wingCount = runtime.wingCount;
+  const r = door.radius;
+  const h = door.height;
+
+  return (
+    <group
+      name={`RevolvingDoor_Gate_${door.gate}`}
+      position={[door.x, 0, door.z]}
+      rotation={[0, door.faceRotY, 0]}
+    >
+      {/* 底部圓形轉盤地板與發光軌道環 */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, 0]}>
+        <circleGeometry args={[r, 40]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.65} metalness={0.3} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.08, 0]}>
+        <ringGeometry args={[r - 0.14, r + 0.06, 48]} />
+        <meshBasicMaterial color={accentColor} transparent opacity={0.85} side={THREE.DoubleSide} />
+      </mesh>
+
+      {/* 頂部圓形導軌環 */}
+      <mesh position={[0, h, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[r, 0.12, 12, 48]} />
         <meshStandardMaterial
           color={accentColor}
           emissive={accentColor}
-          emissiveIntensity={0.45}
+          emissiveIntensity={0.6}
         />
       </mesh>
+
+      {/* 旋轉門主體：中央樞軸＋N 片旋轉門扇 */}
+      <group ref={wingsRef}>
+        <mesh position={[0, h * 0.5, 0]}>
+          <cylinderGeometry args={[0.16, 0.16, h, 20]} />
+          <meshStandardMaterial
+            color={accentColor}
+            emissive={accentColor}
+            emissiveIntensity={0.55}
+            metalness={0.6}
+            roughness={0.25}
+          />
+        </mesh>
+
+        {Array.from({ length: wingCount }, (_, wi) => {
+          const a = (wi / wingCount) * Math.PI * 2;
+          const wingPortal = door.portals[wi % door.portals.length];
+          const isSelectedWing = wi % door.portals.length === activeIndex % door.portals.length;
+          const wingActive =
+            activeGateSet.has(wingPortal.channel.gates[0]) &&
+            activeGateSet.has(wingPortal.channel.gates[1]);
+          const wingColor = isSelectedWing
+            ? accentColor
+            : wingActive
+              ? channelActiveColor
+              : '#64748b';
+          const wingW = r - 0.16;
+
+          return (
+            <group key={wi} rotation={[0, a, 0]}>
+              {/* 半透明玻璃門扇 */}
+              <mesh position={[0.14 + wingW * 0.5, h * 0.5, 0]}>
+                <boxGeometry args={[wingW, h - 0.24, 0.08]} />
+                <meshStandardMaterial
+                  color={wingColor}
+                  emissive={wingColor}
+                  emissiveIntensity={isSelectedWing ? 0.35 : 0.1}
+                  transparent
+                  opacity={isSelectedWing ? 0.48 : 0.26}
+                  roughness={0.25}
+                  metalness={0.35}
+                />
+              </mesh>
+              {/* 門扇外緣金屬握把柱 */}
+              <mesh position={[r - 0.08, h * 0.5, 0]}>
+                <boxGeometry args={[0.12, h - 0.14, 0.16]} />
+                <meshStandardMaterial
+                  color={wingColor}
+                  emissive={wingColor}
+                  emissiveIntensity={0.6}
+                />
+              </mesh>
+            </group>
+          );
+        })}
+      </group>
+
+      {/* 上方即時狀態指示牌（按 E 切換通道會即時更新） */}
+      <PortalSign
+        line1={
+          door.portals.length > 1
+            ? `閘門 ${door.gate} 旋轉門 · 通道 ${activePortal.channel.id} (${activeIndex + 1}/${door.portals.length})`
+            : `閘門 ${door.gate} 旋轉門 · 通道 ${activePortal.channel.id}`
+        }
+        line2={`→ ${toInfo?.name ?? activePortal.toCenter}（距 1m 按 E 推動）`}
+        accent={accentColor}
+        position={[0, h + 1.05, 0]}
+        rotationY={0}
+        width={4.6}
+      />
     </group>
   );
 }
@@ -599,14 +887,27 @@ function TardisCenterRoom({ centerId }: { centerId: CenterId }) {
         />
       </mesh>
 
-      {/* 多邊形各面牆（帶真實閘門方塊矩形開口） */}
+      {/* 多邊形各面牆（帶真實閘門方塊矩形開口，尖端旋轉門自動避讓） */}
       {layout.edges.map((edge, idx) => (
         <PolygonWallSegment
           key={edge.index}
           edge={edge}
           wallH={wallH}
           openings={layout.openingsByEdge[idx]}
+          trimStart={layout.edgeTrims[idx].trimStart}
+          trimEnd={layout.edgeTrims[idx].trimEnd}
           accentColor={accentColor}
+        />
+      ))}
+
+      {/* 尖角閘門 3D 旋轉門（距 1m 按 E 推動旋轉切換通道，走入即進入選定通道） */}
+      {layout.revolvingDoors.map((door) => (
+        <RevolvingDoor3D
+          key={`RevolvingDoor_${door.gate}`}
+          door={door}
+          activeGateSet={activeGateSet}
+          centerMap={centerMap}
+          channelActiveColor={config.colorChannelActive}
         />
       ))}
 

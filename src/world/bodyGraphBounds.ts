@@ -26,3 +26,116 @@ export const interiorTransitionState = {
   exitCooldownUntilMs: 0,
   returnWorldPos: new THREE.Vector3(0, 14, 790),
 };
+
+export interface RevolvingDoorRuntime {
+  activeIndex: number;
+  targetAngle: number;
+  currentAngle: number;
+  wingCount: number;
+}
+
+export interface NearbyRevolvingDoorInfo {
+  centerId: CenterId;
+  gate: number;
+  channelIds: string[];
+  channelNames: string[];
+  toCenterNames: string[];
+  activeIndex: number;
+}
+
+const revolvingDoorListeners = new Set<() => void>();
+
+/**
+ * 尖角閘門旋轉門共享執行期狀態（60fps 動畫＋按 E 推動切換通道＋HUD 互動提示）
+ */
+export const revolvingDoorState = {
+  doors: {} as Record<string, RevolvingDoorRuntime>,
+  nearbyDoor: null as NearbyRevolvingDoorInfo | null,
+};
+
+export function getRevolvingDoorKey(centerId: CenterId, gate: number): string {
+  return `${centerId}:${gate}`;
+}
+
+export function ensureRevolvingDoor(
+  centerId: CenterId,
+  gate: number,
+  channelCount: number
+): RevolvingDoorRuntime {
+  const key = getRevolvingDoorKey(centerId, gate);
+  const wingCount = Math.max(3, channelCount);
+  let door = revolvingDoorState.doors[key];
+  if (!door) {
+    door = {
+      activeIndex: 0,
+      targetAngle: 0,
+      currentAngle: 0,
+      wingCount,
+    };
+    revolvingDoorState.doors[key] = door;
+  } else if (door.wingCount !== wingCount) {
+    door.wingCount = wingCount;
+  }
+  return door;
+}
+
+export function subscribeRevolvingDoor(listener: () => void): () => void {
+  revolvingDoorListeners.add(listener);
+  return () => {
+    revolvingDoorListeners.delete(listener);
+  };
+}
+
+function notifyRevolvingDoorListeners() {
+  for (const fn of revolvingDoorListeners) {
+    fn();
+  }
+}
+
+/**
+ * 按下 E 推動旋轉門：將門旋轉一格（2π / wingCount），多通道閘門同步切換目前選定通道
+ */
+export function pushRevolvingDoor(
+  centerId: CenterId,
+  gate: number,
+  channelCount: number
+): RevolvingDoorRuntime {
+  const door = ensureRevolvingDoor(centerId, gate, channelCount);
+  if (channelCount > 1) {
+    door.activeIndex = (door.activeIndex + 1) % channelCount;
+  }
+  door.targetAngle += (Math.PI * 2) / door.wingCount;
+  if (
+    revolvingDoorState.nearbyDoor &&
+    revolvingDoorState.nearbyDoor.centerId === centerId &&
+    revolvingDoorState.nearbyDoor.gate === gate
+  ) {
+    revolvingDoorState.nearbyDoor = {
+      ...revolvingDoorState.nearbyDoor,
+      activeIndex: door.activeIndex,
+    };
+  }
+  notifyRevolvingDoorListeners();
+  return door;
+}
+
+export function setNearbyRevolvingDoor(info: NearbyRevolvingDoorInfo | null) {
+  const prev = revolvingDoorState.nearbyDoor;
+  if (
+    prev === null &&
+    info === null
+  ) {
+    return;
+  }
+  if (
+    prev !== null &&
+    info !== null &&
+    prev.centerId === info.centerId &&
+    prev.gate === info.gate &&
+    prev.activeIndex === info.activeIndex
+  ) {
+    return;
+  }
+  revolvingDoorState.nearbyDoor = info;
+  notifyRevolvingDoorListeners();
+}

@@ -78,6 +78,7 @@ export interface SceneConfig {
   tardisRoomHeight: number;
   tardisTunnelRadius: number;
   tardisTunnelLength: number;
+  revolvingDoorSpeed: number;
   // 待機電影模式
   idleTimeoutSec: number;
   idleOrbitSpeed: number;
@@ -164,6 +165,7 @@ export const DEFAULT_SCENE_CONFIG: SceneConfig = {
   tardisRoomHeight: rawInitial.tardisRoomHeight ?? 16,
   tardisTunnelRadius: rawInitial.tardisTunnelRadius ?? 2.4,
   tardisTunnelLength: rawInitial.tardisTunnelLength ?? 28,
+  revolvingDoorSpeed: rawInitial.revolvingDoorSpeed ?? 2.8,
   gate55ChannelOffsetZ: rawInitial.gate55ChannelOffsetZ ?? 0,
   gate28ChannelOffsetZ: rawInitial.gate28ChannelOffsetZ ?? 0,
   gateDigitOffsets: { ...(rawInitial.gateDigitOffsets ?? {}) },
