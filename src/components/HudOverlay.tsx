@@ -1,12 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { CENTERS, MANDALA_GATES, QUADRANT_META, RING_RADII } from '../data/mandalaData';
 import { CITY_OPTIONS, DEFAULT_CITY } from '../data/cities';
 import { ENABLE_SUN_GUIDE, JourneyStage, useWorldStore } from '../store/useWorldStore';
-import {
-  NearbyRevolvingDoorInfo,
-  revolvingDoorState,
-  subscribeRevolvingDoor,
-} from '../world/bodyGraphBounds';
 import { ChartResultPanel } from './ChartResultPanel';
 import { InfoModal, InfoModalRequest } from './InfoModal';
 
@@ -581,102 +576,6 @@ export function HudOverlay() {
 
       {/* 過往 2D 跑圖完整字典說明 Modal */}
       <InfoModal request={infoModal} onClose={() => setInfoModal(null)} />
-
-      {/* 尖角旋轉門 1m 互動提示（按 E 推動旋轉切換通道） */}
-      <RevolvingDoorPromptHud />
-    </div>
-  );
-}
-
-function RevolvingDoorPromptHud() {
-  const [nearby, setNearby] = useState<NearbyRevolvingDoorInfo | null>(
-    revolvingDoorState.nearbyDoor
-  );
-
-  useEffect(() => {
-    setNearby(revolvingDoorState.nearbyDoor);
-    return subscribeRevolvingDoor(() => {
-      setNearby(revolvingDoorState.nearbyDoor);
-    });
-  }, []);
-
-  if (!nearby) return null;
-
-  const activeIdx = nearby.activeIndex % nearby.channelIds.length;
-  const activeId = nearby.channelIds[activeIdx];
-  const activeName = nearby.channelNames[activeIdx];
-  const activeTo = nearby.toCenterNames[activeIdx];
-
-  return (
-    <div
-      style={{
-        position: 'fixed',
-        left: '50%',
-        bottom: '28px',
-        transform: 'translateX(-50%)',
-        zIndex: 60,
-        pointerEvents: 'none',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: '6px',
-        padding: '10px 18px',
-        borderRadius: '14px',
-        background: 'rgba(15, 23, 42, 0.88)',
-        border: '1px solid rgba(245, 158, 11, 0.72)',
-        boxShadow: '0 8px 28px rgba(0, 0, 0, 0.45)',
-        color: '#f8fafc',
-        backdropFilter: 'blur(10px)',
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '14px', fontWeight: 700 }}>
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minWidth: '26px',
-            height: '26px',
-            padding: '0 7px',
-            borderRadius: '6px',
-            background: '#f59e0b',
-            color: '#0f172a',
-            fontWeight: 900,
-          }}
-        >
-          E
-        </span>
-        <span>
-          推動閘門 {nearby.gate} 旋轉門
-          {nearby.channelIds.length > 1 ? '切換通道' : ''} · 目前選定：{activeId} {activeName} →{' '}
-          {activeTo}
-        </span>
-      </div>
-      {nearby.channelIds.length > 1 && (
-        <div style={{ display: 'flex', gap: '8px', fontSize: '12px' }}>
-          {nearby.channelIds.map((cid, idx) => {
-            const isSel = idx === activeIdx;
-            return (
-              <span
-                key={cid}
-                style={{
-                  padding: '2px 8px',
-                  borderRadius: '999px',
-                  background: isSel ? 'rgba(245, 158, 11, 0.25)' : 'rgba(148, 163, 184, 0.14)',
-                  border: isSel
-                    ? '1px solid rgba(245, 158, 11, 0.9)'
-                    : '1px solid rgba(148, 163, 184, 0.3)',
-                  color: isSel ? '#fde68a' : '#cbd5e1',
-                  fontWeight: isSel ? 700 : 500,
-                }}
-              >
-                {cid} → {nearby.toCenterNames[idx]}
-              </span>
-            );
-          })}
-        </div>
-      )}
-      <div style={{ fontSize: '11px', color: '#94a3b8' }}>往前走入旋轉門即可進入選定通道</div>
     </div>
   );
 }

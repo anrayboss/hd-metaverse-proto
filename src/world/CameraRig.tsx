@@ -3,24 +3,13 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
-import { CENTERS, CHANNELS, getGateWorldPosition, MANDALA_GATES } from '../data/mandalaData';
+import { CHANNELS, getGateWorldPosition, MANDALA_GATES } from '../data/mandalaData';
 import { ENABLE_INTERIOR_MODE, useWorldStore } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { avatarState } from './avatarState';
-import {
-  bodyGraphCenterBounds,
-  ensureRevolvingDoor,
-  interiorTransitionState,
-  pushRevolvingDoor,
-  revolvingDoorState,
-  setNearbyRevolvingDoor,
-} from './bodyGraphBounds';
+import { bodyGraphCenterBounds, interiorTransitionState } from './bodyGraphBounds';
 import { MANDALA_3D_ANGLE_OFFSET } from './MandalaRing3D';
-import {
-  getCenterChannelPortals,
-  getCenterRevolvingDoors,
-  isOutsideCenterPolygon,
-} from './TardisInteriorScene';
+import { getCenterChannelPortals, isOutsideCenterPolygon } from './TardisInteriorScene';
 import { getMandalaCenterZ } from './WorldMapPreview3D';
 
 type RigMode = 'overview' | 'corridor' | 'interior' | 'free-roam';
@@ -133,19 +122,8 @@ export function CameraRig() {
 
       if (e.code === 'Escape' && state.interiorSpace) {
         e.preventDefault();
-        setNearbyRevolvingDoor(null);
         state.exitInteriorSpace();
         return;
-      }
-
-      // 距尖角閘門旋轉門 <= 1m 時按 E 互動：推動旋轉門切換選定通道（避免重複連發）
-      if (e.code === 'KeyE' && !e.repeat && state.interiorSpace?.type === 'center') {
-        const nearby = revolvingDoorState.nearbyDoor;
-        if (nearby && nearby.centerId === state.interiorSpace.centerId) {
-          e.preventDefault();
-          pushRevolvingDoor(nearby.centerId, nearby.gate, nearby.channelIds.length);
-          return;
-        }
       }
 
       const inCorridor = state.stage === 'corridor' || state.stage === 'black-sun';
@@ -378,7 +356,6 @@ export function CameraRig() {
     if (wasInTardisRef.current && !isTardisNow) {
       wasInTardisRef.current = false;
       enteredCenterIdRef.current = null;
-      setNearbyRevolvingDoor(null);
       interiorTransitionState.exitCooldownUntilMs = performance.now() + 1600;
       const ret = interiorTransitionState.returnWorldPos;
       // 安全防呆：確保返回座標一定在曼陀羅人體圖附近（絕不會被丟到 out of nowhere）
@@ -418,17 +395,9 @@ export function CameraRig() {
         if (interiorSpace.type === 'center') {
           const roomR = config.tardisRoomRadius;
           const portals = getCenterChannelPortals(interiorSpace.centerId, roomR);
-          const revDoors = getCenterRevolvingDoors(interiorSpace.centerId, roomR);
           const fromPortal = interiorSpace.fromChannelId
             ? portals.find((p) => p.channel.id === interiorSpace.fromChannelId)
             : undefined;
-          const fromRevDoor =
-            !fromPortal && interiorSpace.fromChannelId
-              ? revDoors.find((d) =>
-                  d.portals.some((p) => p.channel.id === interiorSpace.fromChannelId)
-                )
-              : undefined;
-
           if (fromPortal) {
             nextAvatarPos.set(
               fromPortal.x + fromPortal.inwardX * 3.4,
@@ -436,23 +405,6 @@ export function CameraRig() {
               fromPortal.z + fromPortal.inwardZ * 3.4
             );
             lookDir.set(fromPortal.inwardX, 0, fromPortal.inwardZ).normalize();
-          } else if (fromRevDoor) {
-            const idx = fromRevDoor.portals.findIndex(
-              (p) => p.channel.id === interiorSpace.fromChannelId
-            );
-            const rt = ensureRevolvingDoor(
-              interiorSpace.centerId,
-              fromRevDoor.gate,
-              fromRevDoor.portals.length
-            );
-            if (idx >= 0) rt.activeIndex = idx;
-            const spawnDist = fromRevDoor.radius + 2.4;
-            nextAvatarPos.set(
-              fromRevDoor.x + fromRevDoor.inwardX * spawnDist,
-              2.2,
-              fromRevDoor.z + fromRevDoor.inwardZ * spawnDist
-            );
-            lookDir.set(fromRevDoor.inwardX, 0, fromRevDoor.inwardZ).normalize();
           } else {
             nextAvatarPos.set(0, 2.2, 0);
             lookDir.set(0, 0, -1);
@@ -502,11 +454,7 @@ export function CameraRig() {
       if (keys['KeyD'] || keys['ArrowRight']) moveDelta.addScaledVector(right, speed);
       if (keys['KeyA'] || keys['ArrowLeft']) moveDelta.addScaledVector(right, -speed);
 
-      // 當玩家位於尖角旋轉門 1m 互動範圍內時，E 鍵保留給推動旋轉門，不觸發上升飛行
-      const suppressEUp =
-        interiorSpace.type === 'center' && revolvingDoorState.nearbyDoor !== null;
-      const verticalDelta =
-        (((keys['KeyE'] && !suppressEUp) ? 1 : 0) - (keys['KeyQ'] ? 1 : 0)) * speed;
+      const verticalDelta = ((keys['KeyE'] ? 1 : 0) - (keys['KeyQ'] ? 1 : 0)) * speed;
 
       nextAvatarPos.copy(avatarState.position).add(moveDelta);
       nextAvatarPos.y += verticalDelta;
@@ -522,70 +470,13 @@ export function CameraRig() {
           nextAvatarPos.y = 1.25;
         }
 
-        // 2a) 尖角旋轉門：偵測 1m 互動提示範圍，以及走入旋轉門進入目前選定通道
-        const revDoors = getCenterRevolvingDoors(interiorSpace.centerId, roomR);
-        let closestDoor: (typeof revDoors)[number] | null = null;
-        let closestEdgeDist = Infinity;
-        for (const d of revDoors) {
-          const distCenter = Math.hypot(nextAvatarPos.x - d.x, nextAvatarPos.z - d.z);
-          const distEdge = distCenter - d.radius;
-          if (distEdge <= 1.0 && nextAvatarPos.y < 4.8 && distEdge < closestEdgeDist) {
-            closestEdgeDist = distEdge;
-            closestDoor = d;
-          }
-          if (
-            nowMs > portalCooldownUntilRef.current &&
-            distCenter < d.radius * 0.78 &&
-            nextAvatarPos.y < 4.6
-          ) {
-            const rt = ensureRevolvingDoor(
-              interiorSpace.centerId,
-              d.gate,
-              d.portals.length
-            );
-            const chosen = d.portals[rt.activeIndex % d.portals.length];
-            setNearbyRevolvingDoor(null);
-            useWorldStore
-              .getState()
-              .enterChannelInterior(
-                chosen.channel.id,
-                chosen.channel.name,
-                [0, 0, 0],
-                [0, 0, 0],
-                chosen.enterFromEnd
-              );
-            prevModeRef.current = currentMode;
-            return;
-          }
-        }
-        if (closestDoor) {
-          const rt = ensureRevolvingDoor(
-            interiorSpace.centerId,
-            closestDoor.gate,
-            closestDoor.portals.length
-          );
-          setNearbyRevolvingDoor({
-            centerId: interiorSpace.centerId,
-            gate: closestDoor.gate,
-            channelIds: closestDoor.portals.map((p) => p.channel.id),
-            channelNames: closestDoor.portals.map((p) => p.channel.name),
-            toCenterNames: closestDoor.portals.map(
-              (p) => CENTERS.find((c) => c.id === p.toCenter)?.name ?? p.toCenter
-            ),
-            activeIndex: rt.activeIndex % closestDoor.portals.length,
-          });
-        } else {
-          setNearbyRevolvingDoor(null);
-        }
-
-        // 2b) 走入平牆面任一閘門開口傳送門 → 進入該通道 1:1 獨立管壁空間
+        // 2) 走入牆面任一閘門開口傳送門 → 進入該通道 1:1 獨立管壁空間
         if (nowMs > portalCooldownUntilRef.current) {
           const portals = getCenterChannelPortals(interiorSpace.centerId, roomR);
           for (const p of portals) {
             const distToPortal = Math.hypot(nextAvatarPos.x - p.x, nextAvatarPos.z - p.z);
             const triggerRadius = Math.max(1.25, Math.min(2.0, p.bayWidth * 0.52));
             if (distToPortal < triggerRadius && nextAvatarPos.y < 4.5) {
-              setNearbyRevolvingDoor(null);
               useWorldStore
                 .getState()
                 .enterChannelInterior(
@@ -606,14 +497,12 @@ export function CameraRig() {
           nextAvatarPos.y > roomH ||
           isOutsideCenterPolygon(nextAvatarPos.x, nextAvatarPos.z, interiorSpace.centerId, roomR, 2.4)
         ) {
-          setNearbyRevolvingDoor(null);
           interiorTransitionState.exitCooldownUntilMs = nowMs + 1600;
           useWorldStore.getState().exitInteriorSpace();
           prevModeRef.current = currentMode;
           return;
         }
       } else {
-        setNearbyRevolvingDoor(null);
         // 通道：360° 實心圓柱管壁碰撞（撞牆後沿管壁平滑滑動，無法穿出）
         const tunnelR = config.tardisTunnelRadius;
         const halfLen = config.tardisTunnelLength * 0.5;
