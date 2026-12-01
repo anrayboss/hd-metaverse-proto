@@ -173,7 +173,7 @@ export const useSceneConfigStore = create<SceneConfigState>((set, get) => ({
   config: { ...DEFAULT_SCENE_CONFIG, gateDigitOffsets: { ...DEFAULT_SCENE_CONFIG.gateDigitOffsets } },
   savedConfig: { ...DEFAULT_SCENE_CONFIG, gateDigitOffsets: { ...DEFAULT_SCENE_CONFIG.gateDigitOffsets } },
   showRuler: false,
-  showWorldMapPreview: true,
+  showWorldMapPreview: false,
   hoveredRuler: null,
   editGateDigits: false,
   isDraggingGateDigit: false,
