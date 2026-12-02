@@ -130,6 +130,8 @@ type StudioNumericKey = Exclude<
   keyof SceneConfig,
   | PaletteKey
   | 'gateDigitOffsets'
+  | 'studioFolderOrder'
+  | 'paletteFolderOrder'
   | 'rootSideChannelOffsetZ'
   | 'throatTopChannelOffsetZ'
   | 'gate55ChannelOffsetZ'
@@ -277,6 +279,8 @@ export function SceneStudioPanel() {
   const saveToLocalFile = useSceneConfigStore((s) => s.saveToLocalFile);
   const saveStatus = useSceneConfigStore((s) => s.saveStatus);
   const studioFontSize = useSceneConfigStore((s) => s.config.studioFontSize);
+  const studioFolderOrder = useSceneConfigStore((s) => s.config.studioFolderOrder);
+  const paletteFolderOrder = useSceneConfigStore((s) => s.config.paletteFolderOrder);
 
   const [gearOpen, setGearOpen] = useState(false);
   const [activeLevaPanel, setActiveLevaPanel] = useState<'studio' | 'palette' | null>(null);
@@ -629,6 +633,190 @@ export function SceneStudioPanel() {
     dock.addEventListener('click', handleClickCapture, true);
     return () => dock.removeEventListener('click', handleClickCapture, true);
   }, [gearOpen]);
+
+  // 調參面板／調色盤各資料夾支援「長按 (260ms) 上下拖曳自訂排序」，同步寫入 SceneConfig 並可透過「寫回本機 JSON」持久化
+  useEffect(() => {
+    if (!gearOpen) return;
+    const dock = dockRef.current;
+    if (!dock) return;
+
+    const isLevaFolder = (el: Element | null): el is HTMLElement =>
+      el instanceof HTMLElement &&
+      el.style.getPropertyValue('--leva-colors-folderWidgetColor') !== '';
+
+    const getFolderTitle = (folderEl: HTMLElement): string =>
+      (folderEl.firstElementChild?.textContent ?? '').trim();
+
+    const saveOrderForContainer = (container: HTMLElement) => {
+      const folders = Array.from(container.children).filter(isLevaFolder);
+      if (folders.length < 2) return;
+      const titles = folders.map(getFolderTitle).filter(Boolean);
+      const isStudio = Boolean(container.closest('.studio-leva-dock__studio-wrap'));
+      if (isStudio) {
+        useSceneConfigStore.getState().setConfig({ studioFolderOrder: titles });
+      } else {
+        useSceneConfigStore.getState().setConfig({ paletteFolderOrder: titles });
+      }
+    };
+
+    const applySavedOrders = () => {
+      const cfg = useSceneConfigStore.getState().config;
+      const allFolders = Array.from(dock.querySelectorAll<HTMLElement>('*')).filter(isLevaFolder);
+      const containers = new Set<HTMLElement>();
+      for (const f of allFolders) {
+        if (f.parentElement) containers.add(f.parentElement);
+      }
+      for (const container of containers) {
+        const isStudio = Boolean(container.closest('.studio-leva-dock__studio-wrap'));
+        const saved = isStudio ? cfg.studioFolderOrder : cfg.paletteFolderOrder;
+        if (!saved || saved.length < 2) continue;
+        const folders = Array.from(container.children).filter(isLevaFolder);
+        if (folders.length < 2) continue;
+        const orderIndex = new Map(saved.map((t, i) => [t, i]));
+        const sorted = [...folders].sort((a, b) => {
+          const ia = orderIndex.get(getFolderTitle(a)) ?? 9999;
+          const ib = orderIndex.get(getFolderTitle(b)) ?? 9999;
+          return ia - ib;
+        });
+        let changed = false;
+        for (let i = 0; i < sorted.length; i++) {
+          if (sorted[i] !== folders[i]) {
+            changed = true;
+            break;
+          }
+        }
+        if (changed) {
+          for (const f of sorted) {
+            container.appendChild(f);
+          }
+        }
+      }
+    };
+
+    let pressTimer: number | null = null;
+    let startX = 0;
+    let startY = 0;
+    let pendingFolder: HTMLElement | null = null;
+    let draggingFolder: HTMLElement | null = null;
+    let dragContainer: HTMLElement | null = null;
+    let suppressNextClickUntil = 0;
+
+    applySavedOrders();
+    const observer = new MutationObserver(() => {
+      if (!draggingFolder) applySavedOrders();
+    });
+    observer.observe(dock, { childList: true, subtree: true });
+
+    const clearPressTimer = () => {
+      if (pressTimer !== null) {
+        window.clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+    };
+
+    const endDrag = () => {
+      clearPressTimer();
+      if (draggingFolder) {
+        draggingFolder.style.outline = '';
+        draggingFolder.style.background = '';
+        draggingFolder.style.opacity = '';
+        draggingFolder.style.cursor = '';
+        draggingFolder.style.boxShadow = '';
+        draggingFolder.style.position = '';
+        draggingFolder.style.zIndex = '';
+        if (dragContainer) saveOrderForContainer(dragContainer);
+        suppressNextClickUntil = performance.now() + 350;
+      }
+      pendingFolder = null;
+      draggingFolder = null;
+      dragContainer = null;
+      document.body.style.userSelect = '';
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 || !(e.target instanceof Element)) return;
+      let node: HTMLElement | null = e.target as HTMLElement;
+      let hitFolder: HTMLElement | null = null;
+      while (node && node !== dock) {
+        const parent: HTMLElement | null = node.parentElement;
+        if (isLevaFolder(parent) && parent.firstElementChild === node) {
+          hitFolder = parent;
+          break;
+        }
+        node = parent;
+      }
+      if (!hitFolder || !hitFolder.parentElement) return;
+
+      pendingFolder = hitFolder;
+      startX = e.clientX;
+      startY = e.clientY;
+      clearPressTimer();
+
+      pressTimer = window.setTimeout(() => {
+        if (!pendingFolder || !pendingFolder.parentElement) return;
+        draggingFolder = pendingFolder;
+        dragContainer = pendingFolder.parentElement;
+        draggingFolder.style.outline = '2px solid #f59e0b';
+        draggingFolder.style.background = 'rgba(245, 158, 11, 0.14)';
+        draggingFolder.style.opacity = '0.94';
+        draggingFolder.style.cursor = 'grabbing';
+        draggingFolder.style.boxShadow = '0 6px 18px rgba(0,0,0,0.35)';
+        draggingFolder.style.position = 'relative';
+        draggingFolder.style.zIndex = '20';
+        document.body.style.userSelect = 'none';
+      }, 260);
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!draggingFolder && pendingFolder) {
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) {
+          clearPressTimer();
+          pendingFolder = null;
+        }
+        return;
+      }
+      if (!draggingFolder || !dragContainer) return;
+
+      const siblings = Array.from(dragContainer.children).filter(isLevaFolder);
+      for (const sib of siblings) {
+        if (sib === draggingFolder) continue;
+        const rect = sib.getBoundingClientRect();
+        const midY = rect.top + rect.height * 0.5;
+        const dragIdx = siblings.indexOf(draggingFolder);
+        const sibIdx = siblings.indexOf(sib);
+        if (dragIdx > sibIdx && e.clientY < midY) {
+          dragContainer.insertBefore(draggingFolder, sib);
+          break;
+        } else if (dragIdx < sibIdx && e.clientY > midY) {
+          dragContainer.insertBefore(draggingFolder, sib.nextSibling);
+          break;
+        }
+      }
+    };
+
+    const onClickSuppress = (e: MouseEvent) => {
+      if (performance.now() < suppressNextClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    dock.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+    dock.addEventListener('click', onClickSuppress, true);
+
+    return () => {
+      endDrag();
+      observer.disconnect();
+      dock.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', endDrag);
+      window.removeEventListener('pointercancel', endDrag);
+      dock.removeEventListener('click', onClickSuppress, true);
+    };
+  }, [gearOpen, activeLevaPanel, displayMode, studioFolderOrder, paletteFolderOrder]);
 
   const dockWidthPx = Math.round(280 * Math.max(1, studioFontSize / 11));
   const levaTheme = useMemo(

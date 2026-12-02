@@ -113,6 +113,9 @@ export interface SceneConfig {
   colorQuadMutation: string;
   // 3D 人體圖閘門數字自訂水平偏移 [dx, dz]（可於前端滑鼠拖曳調整並寫回 JSON）
   gateDigitOffsets: Record<string, [number, number]>;
+  // 調參面板與調色盤資料夾自訂順序（長按資料夾標題上下拖曳調整，並隨「寫回本機 JSON」持久化）
+  studioFolderOrder: string[];
+  paletteFolderOrder: string[];
 }
 
 export interface HoveredRulerInfo {
@@ -158,13 +161,29 @@ export const DEFAULT_SCENE_CONFIG: SceneConfig = {
   gate55ChannelOffsetZ: rawInitial.gate55ChannelOffsetZ ?? 0,
   gate28ChannelOffsetZ: rawInitial.gate28ChannelOffsetZ ?? 0,
   gateDigitOffsets: { ...(rawInitial.gateDigitOffsets ?? {}) },
+  studioFolderOrder: Array.isArray(rawInitial.studioFolderOrder)
+    ? [...rawInitial.studioFolderOrder]
+    : [],
+  paletteFolderOrder: Array.isArray(rawInitial.paletteFolderOrder)
+    ? [...rawInitial.paletteFolderOrder]
+    : [],
 };
 
 export const useSceneConfigStore = create<SceneConfigState>((set, get) => ({
-  config: { ...DEFAULT_SCENE_CONFIG, gateDigitOffsets: { ...DEFAULT_SCENE_CONFIG.gateDigitOffsets } },
-  savedConfig: { ...DEFAULT_SCENE_CONFIG, gateDigitOffsets: { ...DEFAULT_SCENE_CONFIG.gateDigitOffsets } },
+  config: {
+    ...DEFAULT_SCENE_CONFIG,
+    gateDigitOffsets: { ...DEFAULT_SCENE_CONFIG.gateDigitOffsets },
+    studioFolderOrder: [...DEFAULT_SCENE_CONFIG.studioFolderOrder],
+    paletteFolderOrder: [...DEFAULT_SCENE_CONFIG.paletteFolderOrder],
+  },
+  savedConfig: {
+    ...DEFAULT_SCENE_CONFIG,
+    gateDigitOffsets: { ...DEFAULT_SCENE_CONFIG.gateDigitOffsets },
+    studioFolderOrder: [...DEFAULT_SCENE_CONFIG.studioFolderOrder],
+    paletteFolderOrder: [...DEFAULT_SCENE_CONFIG.paletteFolderOrder],
+  },
   showRuler: false,
-  showWorldMapPreview: true,
+  showWorldMapPreview: false,
   hoveredRuler: null,
   editGateDigits: false,
   isDraggingGateDigit: false,
@@ -213,6 +232,8 @@ export const useSceneConfigStore = create<SceneConfigState>((set, get) => ({
       config: {
         ...state.savedConfig,
         gateDigitOffsets: { ...state.savedConfig.gateDigitOffsets },
+        studioFolderOrder: [...state.savedConfig.studioFolderOrder],
+        paletteFolderOrder: [...state.savedConfig.paletteFolderOrder],
       },
       saveStatus: '已還原至已儲存數值',
     })),
@@ -222,6 +243,8 @@ export const useSceneConfigStore = create<SceneConfigState>((set, get) => ({
       const current: SceneConfig = {
         ...get().config,
         gateDigitOffsets: { ...get().config.gateDigitOffsets },
+        studioFolderOrder: [...get().config.studioFolderOrder],
+        paletteFolderOrder: [...get().config.paletteFolderOrder],
       };
       const res = await fetch('/__save-scene-config', {
         method: 'POST',

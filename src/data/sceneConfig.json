@@ -51,7 +51,7 @@
   "bodyGraphCamY": 36,
   "bodyGraphCamZ": 16,
   "freeRoamSpeed": 26,
-  "freeRoamSprintMultiplier": 3,
+  "freeRoamSprintMultiplier": 1.85,
   "interiorFlySpeed": 3.4,
   "interiorSprintSpeed": 7.5,
   "idleTimeoutSec": 30,
@@ -337,7 +337,12 @@
   "centerTopGateShowMaxY": 10,
   "ringLabelFontScale": 0.9,
   "planetSymbolSize": 2.1,
-  "avatarShadowMaxHeight": 2,
+  "avatarShadowMaxHeight": 2.5,
   "worldMapRadius": 900,
-  "worldMapLineOpacity": 0.75
+  "worldMapLineOpacity": 0.75,
+  "tardisRoomRadius": 18,
+  "tardisRoomHeight": 16,
+  "tardisTunnelRadius": 2.4,
+  "tardisTunnelLength": 28,
+  "revolvingDoorSpeed": 2.8
 }
