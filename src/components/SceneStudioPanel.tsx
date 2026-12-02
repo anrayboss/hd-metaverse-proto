@@ -219,11 +219,6 @@ const STUDIO_PARAM_SPECS: Record<StudioNumericKey, ParamSpec> = {
   // 開放世界地圖預覽
   worldMapRadius: { min: 750, max: 1000, step: 25, label: '世界地圖半徑 (m)' },
   worldMapLineOpacity: { min: 0, max: 1, step: 0.05, label: '地圖預覽線濃度' },
-  // TARDIS 室內空間 (第一人稱)
-  tardisRoomRadius: { min: 10, max: 35, step: 1, label: '中心內室半徑 (m)' },
-  tardisRoomHeight: { min: 6, max: 40, step: 1, label: '中心飛出高度 (m)' },
-  tardisTunnelRadius: { min: 1.2, max: 5.0, step: 0.2, label: '通道隧道半徑 (m)' },
-  tardisTunnelLength: { min: 12, max: 60, step: 2, label: '通道隧道長度 (m)' },
   // 待機電影模式
   idleTimeoutSec: { min: 10, max: 600, step: 5, label: '閒置觸發秒數' },
   idleOrbitSpeed: { min: 0.02, max: 1.0, step: 0.02, label: '水平旋轉速度' },
@@ -401,15 +396,6 @@ export function SceneStudioPanel() {
           }),
           worldMapRadius: numCtrl('worldMapRadius'),
           worldMapLineOpacity: numCtrl('worldMapLineOpacity'),
-        },
-        { collapsed: true }
-      ),
-      'TARDIS 室內空間 (第一人稱)': folder(
-        {
-          tardisRoomRadius: numCtrl('tardisRoomRadius'),
-          tardisRoomHeight: numCtrl('tardisRoomHeight'),
-          tardisTunnelRadius: numCtrl('tardisTunnelRadius'),
-          tardisTunnelLength: numCtrl('tardisTunnelLength'),
         },
         { collapsed: true }
       ),

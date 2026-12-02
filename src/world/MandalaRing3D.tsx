@@ -341,14 +341,14 @@ const CENTER_NAME_TO_ID: Record<string, CenterId> = {
   center_root: 'root',
 };
 
-/** 對齊 MD data.md L4-L14 之九中心 name-EN 欄位 */
+/** 對齊 MD data.md L4-L14 之九中心英文名稱（情緒中心改為 Solar Plexus 換行） */
 const CENTER_NAME_EN: Record<CenterId, string> = {
   head: 'Head',
-  ajna: 'Mind',
+  ajna: 'Ajna',
   throat: 'Throat',
   g: 'Self',
   ego: 'Heart',
-  solar: 'Emotion',
+  solar: 'Solar\nPlexus',
   spleen: 'Spleen',
   sacral: 'Sacral',
   root: 'Root',
