@@ -560,12 +560,14 @@ function BodyGraphGateNumbers3D({
   centerPositions,
   centerTopYs,
   isInInterior,
+  hiddenCenterId,
   onSelectGate,
 }: {
   gatePositions: Record<number, THREE.Vector3>;
   centerPositions: Partial<Record<CenterId, THREE.Vector3>>;
   centerTopYs: Partial<Record<CenterId, number>>;
   isInInterior: boolean;
+  hiddenCenterId: CenterId | null;
   onSelectGate: (gateNum: number, pos: THREE.Vector3) => void;
 }) {
   const { camera, gl } = useThree();
@@ -597,7 +599,7 @@ function BodyGraphGateNumbers3D({
           const insetRatio = centerId && TRIANGLE_CENTERS.has(centerId) ? 0.36 : 0.25;
           const baseX = centerPos ? THREE.MathUtils.lerp(pos.x, centerPos.x, insetRatio) : pos.x;
           const baseZ = centerPos ? THREE.MathUtils.lerp(pos.z, centerPos.z, insetRatio) : pos.z;
-          return { gateNum, pos, baseX, baseZ, surfaceY };
+          return { gateNum, centerId, pos, baseX, baseZ, surfaceY };
         })
         .filter((item) => Number.isFinite(item.gateNum)),
     [gatePositions, centerPositions, centerTopYs]
@@ -667,7 +669,8 @@ function BodyGraphGateNumbers3D({
 
   return (
     <group ref={groupRef} name="BodyGraphGateNumbers3D">
-      {gateEntries.map(({ gateNum, pos, baseX, baseZ, surfaceY }) => {
+      {gateEntries.map(({ gateNum, centerId, pos, baseX, baseZ, surfaceY }) => {
+        if (hiddenCenterId && centerId === hiddenCenterId) return null;
         const tex = textures.get(gateNum);
         if (!tex) return null;
 
@@ -773,24 +776,39 @@ interface WallGateMarker {
   isActive: boolean;
 }
 
-/** 單個隨鏡頭自動翻面、永遠正對鏡頭的房內牆壁閘門數字標牌 */
-function BillboardWallGateSign({
+/**
+ * 單個貼齊房間牆面的閘門數字標牌：
+ * - 維持垂直貼牆角度（保留中心房間立體建築感）
+ * - 僅依鏡頭所在側自動 180° 水平翻面，避免從半透明牆背面看成鏡像反字
+ */
+function WallAlignedFlipGateSign({
   position,
+  baseRotationY,
   size,
   texture,
 }: {
   position: [number, number, number];
+  baseRotationY: number;
   size: number;
   texture: THREE.CanvasTexture;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
+  const worldPosRef = useRef(new THREE.Vector3());
+  const baseNormalX = Math.sin(baseRotationY);
+  const baseNormalZ = Math.cos(baseRotationY);
+
   useFrame(({ camera }) => {
-    if (meshRef.current) {
-      meshRef.current.quaternion.copy(camera.quaternion);
-    }
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    mesh.getWorldPosition(worldPosRef.current);
+    const dx = camera.position.x - worldPosRef.current.x;
+    const dz = camera.position.z - worldPosRef.current.z;
+    const dot = dx * baseNormalX + dz * baseNormalZ;
+    mesh.rotation.y = dot >= 0 ? baseRotationY : baseRotationY + Math.PI;
   });
+
   return (
-    <mesh ref={meshRef} position={position} renderOrder={12}>
+    <mesh ref={meshRef} position={position} rotation={[0, baseRotationY, 0]} renderOrder={12}>
       <planeGeometry args={[size, size]} />
       <meshBasicMaterial
         map={texture}
@@ -866,9 +884,10 @@ function CenterInteriorWallGates3D({
         const tex = textures.get(`${m.gateNum}_${m.isActive ? '1' : '0'}`);
         if (!tex) return null;
         return (
-          <BillboardWallGateSign
+          <WallAlignedFlipGateSign
             key={m.key}
             position={m.position}
+            baseRotationY={m.rotationY}
             size={size}
             texture={tex}
           />
@@ -1611,12 +1630,13 @@ function SplineAtriumBodyGraph({
         }}
       />
 
-      {/* 中心表面平面正擺黑體閘門數字（支援前端開啟拖曳模式微調並寫回 JSON） */}
+      {/* 中心表面平面正擺黑體閘門數字（顯示該中心內牆數字時隱藏該中心頂面數字以維持視覺乾淨） */}
       <BodyGraphGateNumbers3D
         gatePositions={gatePositions}
         centerPositions={centerPositions}
         centerTopYs={centerTopYs}
         isInInterior={isInInterior}
+        hiddenCenterId={isInInterior ? interiorCenterId : null}
         onSelectGate={(gateNum, pos) => onSelectGate(gateNum, toWorldTuple(pos))}
       />
 
