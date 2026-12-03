@@ -508,8 +508,60 @@ export function HudOverlay() {
         </div>
       )}
 
-      {/* 閘門／中心檢視卡（支援滑鼠／觸控點擊跳出 UI 傳送按鈕；跑圖面板開啟時自動靠左避免遮擋） */}
+      {/* 閘門／中心／通道檢視卡（支援滑鼠／觸控點擊跳出 UI 傳送按鈕；跑圖面板開啟時自動靠左避免遮擋） */}
       {displayMode === 'universe-3d' && selected && !interiorSpace && (
+        selected.type === 'channel' && selected.cards && selected.cards.length > 0 ? (
+          <div className={`inspector-card-stack ${showChartDrawer ? 'inspector-card-stack--left' : ''}`}>
+            <div className="inspector-card-stack__head">
+              <span>Gate {selected.sourceGate} 整合通道（共 {selected.cards.length} 條）</span>
+              <button type="button" className="inspector-close-inline" onClick={clearSelection}>
+                ✕
+              </button>
+            </div>
+            {selected.cards.map((card) => {
+              const cAId = GATE_BY_NUMBER[card.gates[0]]?.centerId;
+              const cBId = GATE_BY_NUMBER[card.gates[1]]?.centerId;
+              const cA = cAId ? CENTERS.find((c) => c.id === cAId) : null;
+              const cB = cBId ? CENTERS.find((c) => c.id === cBId) : null;
+              return (
+                <aside key={card.channelId} className="inspector-card inspector-card--stacked">
+                  <span className="guide-badge guide-badge--gold">
+                    通道 · {card.channelId}
+                  </span>
+                  <h3>{card.name}</h3>
+                  {card.description && (
+                    <p className="inspector-lead">{card.description}</p>
+                  )}
+                  <div className="inspector-meta" style={{ marginBottom: 8 }}>
+                    連接閘門：Gate {card.gates[0]} ↔ Gate {card.gates[1]}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {cA && (
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ flex: 1, minWidth: 110, padding: '6px 10px', fontSize: 12 }}
+                        onClick={() => teleportToCenterRoom(cA.id)}
+                      >
+                        🚪 傳送進 {cA.name}
+                      </button>
+                    )}
+                    {cB && cB.id !== cA?.id && (
+                      <button
+                        type="button"
+                        className="btn-outline"
+                        style={{ flex: 1, minWidth: 110, padding: '6px 10px', fontSize: 12 }}
+                        onClick={() => teleportToCenterRoom(cB.id)}
+                      >
+                        🚪 傳送進 {cB.name}
+                      </button>
+                    )}
+                  </div>
+                </aside>
+              );
+            })}
+          </div>
+        ) : (
         <aside className={`inspector-card ${showChartDrawer ? 'inspector-card--left' : ''}`}>
           <button type="button" className="inspector-close" onClick={clearSelection}>
             ✕
@@ -620,6 +672,7 @@ export function HudOverlay() {
             );
           })()}
         </aside>
+        )
       )}
 
       {showReceiptModal && (

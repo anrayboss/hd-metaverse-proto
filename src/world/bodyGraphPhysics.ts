@@ -299,6 +299,23 @@ export interface InteriorStepResult {
   location: MacroSpaceLocation;
 }
 
+/** 10、20、34、57 整合迴路 5 段互連管線 ID（於 J10 / J34 匯流點自由切換） */
+const INTEGRATION_PIPE_IDS = new Set([
+  'seg-20',
+  'seg-10',
+  'seg-57-20-mid',
+  'seg-34',
+  'seg-57',
+]);
+
+/** 檢查是否可在整合迴路兩段相連管線間轉彎切換（共享匯流點） */
+function areIntegrationPipesConnected(a: string, b: string): boolean {
+  if (a === b) return false;
+  const j10Group = new Set(['seg-20', 'seg-10', 'seg-57-20-mid']);
+  const j34Group = new Set(['seg-57', 'seg-34', 'seg-57-20-mid']);
+  return (j10Group.has(a) && j10Group.has(b)) || (j34Group.has(a) && j34Group.has(b));
+}
+
 const _tmpClosest = new THREE.Vector3();
 const _tmpRadial = new THREE.Vector3();
 
@@ -428,27 +445,16 @@ export function solveMacroInteriorMovement(
     }
   }
 
-  // 2. 檢查是否在 57-20 / 34-junction / 10-junction 匯流處轉彎切換到相連通道
-  const isIntegration =
-    ch.channelId === '57-20' ||
-    ch.channelId === '34-junction' ||
-    ch.channelId === '10-junction';
-  if (isIntegration) {
+  // 2. 檢查是否在 10 / 20 / 34 / 57 整合迴路匯流點（J10 / J34）轉彎切換到相連分支
+  if (INTEGRATION_PIPE_IDS.has(ch.channelId)) {
     let bestOther: ChannelPipePhysics | null = null;
     let bestOtherDist = Infinity;
     const curRes = closestPointOnSegment(pos, ch.startWorld, ch.dir, ch.length, 0.25, 0.25, _tmpClosest);
 
     for (const other of bodyGraphPhysics.channels) {
-      if (other.channelId === ch.channelId) continue;
-      if (
-        other.channelId !== '57-20' &&
-        other.channelId !== '34-junction' &&
-        other.channelId !== '10-junction'
-      ) {
-        continue;
-      }
-      const oRes = closestPointOnSegment(pos, other.startWorld, other.dir, other.length, 0.2, 0.2);
-      if (oRes.dist < curRes.dist - 0.03 && oRes.dist < Math.max(other.radiusWorld * 1.6, 0.45)) {
+      if (!areIntegrationPipesConnected(ch.channelId, other.channelId)) continue;
+      const oRes = closestPointOnSegment(pos, other.startWorld, other.dir, other.length, 0.22, 0.22);
+      if (oRes.dist < curRes.dist - 0.02 && oRes.dist < Math.max(other.radiusWorld * 1.75, 0.48)) {
         if (oRes.dist < bestOtherDist) {
           bestOtherDist = oRes.dist;
           bestOther = other;

@@ -12,7 +12,7 @@ import {
   GATE_BY_NUMBER,
 } from '../data/mandalaData';
 import { VariableArrow, ViewMode } from '../engine/hdCalculator';
-import { useWorldStore, VariableDetailLevel } from '../store/useWorldStore';
+import { ChannelCardItem, useWorldStore, VariableDetailLevel } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { getMandalaCenterZ } from './WorldMapPreview3D';
 import {
@@ -37,8 +37,16 @@ const CENTER_NAME_TO_ID: Record<string, CenterId> = {
   center_root: 'root',
 };
 
-/** 整合迴路 5 條分支通道（改由 34、10 匯流至 57-20 主幹線，不再拉 6 條交叉直線） */
-const INTEGRATION_BRANCH_IDS = new Set(['10-20', '34-20', '34-10', '57-10', '34-57']);
+/** 整合迴路 6 條通道（10、20、34、57 彼此連通，由 5 段管線＋2 匯流點重拉） */
+const INTEGRATION_ALL_IDS = new Set(['57-20', '10-20', '34-20', '34-10', '57-10', '34-57']);
+
+/** 整合迴路各閘門延伸段對應之 3 條通道 ID */
+const INTEGRATION_GATE_CHANNEL_IDS: Record<number, string[]> = {
+  10: ['10-20', '34-10', '57-10'],
+  20: ['10-20', '34-20', '57-20'],
+  34: ['34-20', '34-10', '34-57'],
+  57: ['57-20', '57-10', '34-57'],
+};
 
 /** 根中心左右兩側 6 條通道端點（58/41/38/54/39/19），同步沿鳥瞰下方（+Z）平移並保持通道連接 */
 const ROOT_SIDE_SHIFT_GATES = new Set([58, 41, 38, 54, 39, 19]);
@@ -296,8 +304,8 @@ function ChannelConduit({
         document.body.style.cursor = 'auto';
       }}
     >
-      {/* 前半段斜口中空管：飛進該通道管線時切換為半透明，平時維持完全不透明 */}
-      <mesh geometry={geomA} renderOrder={isActiveInteriorChannel ? 3 : 0}>
+      {/* 前半段斜口中空管：飛入人體圖後整個人體圖（含全通道）統一變半透明 */}
+      <mesh geometry={geomA} renderOrder={isInInterior ? 3 : 0}>
         <meshStandardMaterial
           color={activeA ? activeColor : inactiveColor}
           emissive={activeA ? activeColor : '#0f172a'}
@@ -305,14 +313,14 @@ function ChannelConduit({
           roughness={0.35}
           metalness={0.25}
           side={THREE.DoubleSide}
-          transparent={isActiveInteriorChannel}
-          opacity={isActiveInteriorChannel ? config.macroSpaceOpacity : 1}
-          depthWrite={!isActiveInteriorChannel}
+          transparent={isInInterior}
+          opacity={isInInterior ? config.macroSpaceOpacity : 1}
+          depthWrite={!isInInterior}
         />
       </mesh>
 
-      {/* 後半段斜口中空管：飛進該通道管線時切換為半透明，平時維持完全不透明 */}
-      <mesh geometry={geomB} renderOrder={isActiveInteriorChannel ? 3 : 0}>
+      {/* 後半段斜口中空管：飛入人體圖後整個人體圖（含全通道）統一變半透明 */}
+      <mesh geometry={geomB} renderOrder={isInInterior ? 3 : 0}>
         <meshStandardMaterial
           color={activeB ? activeColor : inactiveColor}
           emissive={activeB ? activeColor : '#0f172a'}
@@ -320,9 +328,9 @@ function ChannelConduit({
           roughness={0.35}
           metalness={0.25}
           side={THREE.DoubleSide}
-          transparent={isActiveInteriorChannel}
-          opacity={isActiveInteriorChannel ? config.macroSpaceOpacity : 1}
-          depthWrite={!isActiveInteriorChannel}
+          transparent={isInInterior}
+          opacity={isInInterior ? config.macroSpaceOpacity : 1}
+          depthWrite={!isInInterior}
         />
       </mesh>
 
@@ -765,6 +773,36 @@ interface WallGateMarker {
   isActive: boolean;
 }
 
+/** 單個隨鏡頭自動翻面、永遠正對鏡頭的房內牆壁閘門數字標牌 */
+function BillboardWallGateSign({
+  position,
+  size,
+  texture,
+}: {
+  position: [number, number, number];
+  size: number;
+  texture: THREE.CanvasTexture;
+}) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  useFrame(({ camera }) => {
+    if (meshRef.current) {
+      meshRef.current.quaternion.copy(camera.quaternion);
+    }
+  });
+  return (
+    <mesh ref={meshRef} position={position} renderOrder={12}>
+      <planeGeometry args={[size, size]} />
+      <meshBasicMaterial
+        map={texture}
+        transparent
+        side={THREE.FrontSide}
+        depthWrite={false}
+        toneMapped={false}
+      />
+    </mesh>
+  );
+}
+
 function CenterInteriorWallGates3D({
   markers,
   activeCenterId,
@@ -828,21 +866,12 @@ function CenterInteriorWallGates3D({
         const tex = textures.get(`${m.gateNum}_${m.isActive ? '1' : '0'}`);
         if (!tex) return null;
         return (
-          <mesh
+          <BillboardWallGateSign
             key={m.key}
             position={m.position}
-            rotation={[0, m.rotationY, 0]}
-            renderOrder={12}
-          >
-            <planeGeometry args={[size, size]} />
-            <meshBasicMaterial
-              map={tex}
-              transparent
-              side={THREE.DoubleSide}
-              depthWrite={false}
-              toneMapped={false}
-            />
-          </mesh>
+            size={size}
+            texture={tex}
+          />
         );
       })}
     </group>
@@ -890,7 +919,9 @@ function SplineAtriumBodyGraph({
     description: string,
     gates: [number, number],
     start: [number, number, number],
-    end: [number, number, number]
+    end: [number, number, number],
+    cards?: ChannelCardItem[],
+    sourceGate?: number
   ) => void;
 }) {
   const { scene } = useGLTF(BODYGRAPH_GLB_URL);
@@ -999,7 +1030,7 @@ function SplineAtriumBodyGraph({
       const isActiveRoom = isInInterior && interiorCenterId === centerId;
       const defColor = config.colorBodyGraphCenterDefined;
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      mesh.renderOrder = isActiveRoom ? 2 : 0;
+      mesh.renderOrder = isInInterior ? 2 : 0;
 
       for (const m of mats) {
         if (m instanceof THREE.MeshStandardMaterial) {
@@ -1016,18 +1047,18 @@ function SplineAtriumBodyGraph({
           m.metalness = isDef ? 0.12 : 0;
           m.roughness = isDef ? 0.45 : 0.65;
           m.side = THREE.DoubleSide;
-          // 飛進該中心房間後變半透明以便看清裡面的人物，其餘中心維持不透明
-          m.transparent = isActiveRoom;
-          m.opacity = isActiveRoom ? config.macroSpaceOpacity : 1;
-          m.depthWrite = !isActiveRoom;
+          // 飛入人體圖後整個人體圖（全部九中心）統一變半透明，平時維持不透明
+          m.transparent = isInInterior;
+          m.opacity = isInInterior ? config.macroSpaceOpacity : 1;
+          m.depthWrite = !isInInterior;
           m.needsUpdate = true;
         } else if ('color' in m && (m as THREE.MeshBasicMaterial).color instanceof THREE.Color) {
           const basic = m as THREE.MeshBasicMaterial;
           basic.color.set(isDef ? defColor : '#ffffff');
           basic.side = THREE.DoubleSide;
-          basic.transparent = isActiveRoom;
-          basic.opacity = isActiveRoom ? config.macroSpaceOpacity : 1;
-          basic.depthWrite = !isActiveRoom;
+          basic.transparent = isInInterior;
+          basic.opacity = isInInterior ? config.macroSpaceOpacity : 1;
+          basic.depthWrite = !isInInterior;
           basic.needsUpdate = true;
         }
       }
@@ -1091,94 +1122,180 @@ function SplineAtriumBodyGraph({
     }
   }, [modelRoot, centerMeshes, centerPositions, config.centerWallOutset]);
 
-  // 排除 5 條整合迴路分支（改由 34、10 接到 57-20 主幹線的匯流點）
+  // 排除 6 條整合迴路通道（10、20、34、57 彼此連通，由下方 5 段互連管線＋2 匯流點重拉）
   const standardChannels = useMemo(
     () =>
       CHANNELS.filter(
         (ch) =>
-          !INTEGRATION_BRANCH_IDS.has(ch.id) &&
+          !INTEGRATION_ALL_IDS.has(ch.id) &&
           gatePositions[ch.gates[0]] !== undefined &&
           gatePositions[ch.gates[1]] !== undefined
       ),
     [gatePositions]
   );
 
-  // 計算 34、10 接到 57-20 主幹線上的匯流點
-  const integrationBranches = useMemo(() => {
+  // 查詢 CHANNELS 產生某閘門對應的 3 張整合迴路通道卡片
+  const channelById = useMemo(() => Object.fromEntries(CHANNELS.map((c) => [c.id, c])), []);
+
+  // 重拉 10、20、34、57 整合迴路 5 段互連管線（seg-20 / seg-10 / seg-57-20-mid / seg-34 / seg-57）
+  const integrationNetwork = useMemo(() => {
     const p20 = gatePositions[20];
     const p57 = gatePositions[57];
-    if (!p20 || !p57) return [];
+    const p10 = gatePositions[10];
+    const p34 = gatePositions[34];
+    if (!p20 || !p57 || !p10 || !p34) {
+      return { segments: [], junctions: [] };
+    }
 
-    const branches: Array<{
+    const mainDir = p20.clone().sub(p57).normalize();
+    const computeJunctionNormal = (fromPt: THREE.Vector3, toPt: THREE.Vector3) => {
+      const bDir = toPt.clone().sub(fromPt).normalize();
+      const n = bDir.clone().addScaledVector(mainDir, -bDir.dot(mainDir));
+      return n.lengthSq() > 1e-6 ? n.normalize() : bDir;
+    };
+
+    // 匯流點 J10：10 閘門朝 9 點鐘方向（-X 水平）交會於 57-20 主幹線
+    const dz = p20.z - p57.z;
+    const t10 =
+      Math.abs(dz) > 1e-5
+        ? Math.max(0.08, Math.min(0.92, (p10.z - p57.z) / dz))
+        : 0.65;
+    const j10 = new THREE.Vector3(p57.x + t10 * (p20.x - p57.x), p10.y, p10.z);
+
+    // 匯流點 J34：34 閘門投影至 57-20 主幹線
+    const j34 = projectPointToSegment(p34, p57, p20);
+
+    const clip20 = clipEndpointToCenterWall(j10, p20, modelRoot, centerMeshes.throat);
+    const clip10 = clipEndpointToCenterWall(j10, p10, modelRoot, centerMeshes.g);
+    const clip34 = clipEndpointToCenterWall(j34, p34, modelRoot, centerMeshes.sacral);
+    const clip57 = clipEndpointToCenterWall(j34, p57, modelRoot, centerMeshes.spleen);
+
+    const buildGateCards = (gateNum: number): ChannelCardItem[] =>
+      (INTEGRATION_GATE_CHANNEL_IDS[gateNum] ?? [])
+        .map((cid) => channelById[cid])
+        .filter((c): c is (typeof CHANNELS)[number] => Boolean(c))
+        .map((c) => ({
+          channelId: c.id,
+          name: c.name,
+          description: c.description,
+          gates: c.gates,
+        }));
+
+    const is20 = activeGates.includes(20);
+    const is10 = activeGates.includes(10);
+    const is34 = activeGates.includes(34);
+    const is57 = activeGates.includes(57);
+    const ch5720 = channelById['57-20'];
+
+    const segments: Array<{
       id: string;
       name: string;
       description: string;
       gates: [number, number];
       start: THREE.Vector3;
       end: THREE.Vector3;
-      junctionNormal: THREE.Vector3;
+      startNormal: THREE.Vector3 | null;
+      endNormal: THREE.Vector3 | null;
+      startCenterId: CenterId | null;
+      endCenterId: CenterId | null;
       activeA: boolean;
       activeB: boolean;
-    }> = [];
+      cards?: ChannelCardItem[];
+      sourceGate?: number;
+      wallGateNum?: number;
+    }> = [
+      {
+        id: 'seg-20',
+        name: 'Gate 20 整合分支（10-20 / 34-20 / 57-20）',
+        description: '連結喉嚨中心 20 閘門與整合迴路匯流點',
+        gates: [20, 10],
+        start: clip20.point,
+        end: j10,
+        startNormal: clip20.normal,
+        endNormal: null,
+        startCenterId: 'throat',
+        endCenterId: null,
+        activeA: is20,
+        activeB: is20,
+        cards: buildGateCards(20),
+        sourceGate: 20,
+        wallGateNum: 20,
+      },
+      {
+        id: 'seg-10',
+        name: 'Gate 10 整合分支（10-20 / 34-10 / 57-10）',
+        description: '連結 G 中心 10 閘門與整合迴路匯流點',
+        gates: [10, 20],
+        start: clip10.point,
+        end: j10,
+        startNormal: clip10.normal,
+        endNormal: computeJunctionNormal(p10, j10),
+        startCenterId: 'g',
+        endCenterId: null,
+        activeA: is10,
+        activeB: is10,
+        cards: buildGateCards(10),
+        sourceGate: 10,
+        wallGateNum: 10,
+      },
+      {
+        id: 'seg-57-20-mid',
+        name: ch5720?.name ?? '第六感',
+        description: ch5720?.description ?? '連結 57 與 20 的整合迴路主幹中段',
+        gates: [57, 20],
+        start: j10,
+        end: j34,
+        startNormal: null,
+        endNormal: null,
+        startCenterId: null,
+        endCenterId: null,
+        // 上半段靠近 J10（20 / 10），下半段靠近 J34（57 / 34）
+        activeA: is20 || is10,
+        activeB: is57 || is34,
+      },
+      {
+        id: 'seg-34',
+        name: 'Gate 34 整合分支（34-20 / 34-10 / 34-57）',
+        description: '連結薦骨中心 34 閘門與整合迴路匯流點',
+        gates: [34, 20],
+        start: clip34.point,
+        end: j34,
+        startNormal: clip34.normal,
+        endNormal: computeJunctionNormal(p34, j34),
+        startCenterId: 'sacral',
+        endCenterId: null,
+        activeA: is34,
+        activeB: is34,
+        cards: buildGateCards(34),
+        sourceGate: 34,
+        wallGateNum: 34,
+      },
+      {
+        id: 'seg-57',
+        name: 'Gate 57 整合分支（57-20 / 57-10 / 34-57）',
+        description: '連結直覺中心 57 閘門與整合迴路匯流點',
+        gates: [57, 20],
+        start: clip57.point,
+        end: j34,
+        startNormal: clip57.normal,
+        endNormal: null,
+        startCenterId: 'spleen',
+        endCenterId: null,
+        activeA: is57,
+        activeB: is57,
+        cards: buildGateCards(57),
+        sourceGate: 57,
+        wallGateNum: 57,
+      },
+    ];
 
-    const mainDir = p20.clone().sub(p57).normalize();
-    const computeJunctionNormal = (fromPt: THREE.Vector3, toPt: THREE.Vector3) => {
-      const bDir = toPt.clone().sub(fromPt).normalize();
-      // 嚴格垂直於 57-20 主幹線軸線的共面法線，讓分支終點切出完全貼合主幹線外壁的斜口
-      const n = bDir.clone().addScaledVector(mainDir, -bDir.dot(mainDir));
-      return n.lengthSq() > 1e-6 ? n.normalize() : bDir;
-    };
+    const junctions = [
+      { id: 'junction-j10', pos: j10, active: is20 || is10 },
+      { id: 'junction-j34', pos: j34, active: is57 || is34 },
+    ];
 
-    const anyMainActive = activeGates.includes(20) || activeGates.includes(57);
-
-    const p34 = gatePositions[34];
-    if (p34) {
-      const junction34 = projectPointToSegment(p34, p57, p20);
-      const is34Active = activeGates.includes(34);
-      const junctionLit = is34Active && (anyMainActive || activeGates.includes(10));
-      branches.push({
-        id: '34-junction',
-        name: '34 匯流（即知即行／自給自足／自我砥礪）',
-        description: '由 34 閘門匯流至 57-20 主幹線，串聯 34-20、34-57 與 34-10',
-        gates: [34, 20] as [number, number],
-        start: p34,
-        end: junction34,
-        junctionNormal: computeJunctionNormal(p34, junction34),
-        activeA: is34Active,
-        activeB: junctionLit,
-      });
-    }
-
-    const p10 = gatePositions[10];
-    if (p10) {
-      // 10 閘門管子朝 9 點鐘方向（-X 水平，保持 z = p10.z）延伸並連接至 57-20 主幹線
-      const dz = p20.z - p57.z;
-      const t10 =
-        Math.abs(dz) > 1e-5
-          ? Math.max(0.06, Math.min(0.94, (p10.z - p57.z) / dz))
-          : 0.5;
-      const junction10 = new THREE.Vector3(
-        p57.x + t10 * (p20.x - p57.x),
-        p10.y,
-        p10.z
-      );
-      const is10Active = activeGates.includes(10);
-      const junctionLit = is10Active && (anyMainActive || activeGates.includes(34));
-      branches.push({
-        id: '10-junction',
-        name: '10 匯流（覺醒／審美眼光／自我砥礪）',
-        description: '由 10 閘門朝 9 點鐘方向水平延伸連接 57-20 主幹線，串聯 10-20、57-10 與 34-10',
-        gates: [10, 57] as [number, number],
-        start: p10,
-        end: junction10,
-        junctionNormal: computeJunctionNormal(p10, junction10),
-        activeA: is10Active,
-        activeB: junctionLit,
-      });
-    }
-
-    return branches;
-  }, [gatePositions, activeGates]);
+    return { segments, junctions };
+  }, [gatePositions, activeGates, modelRoot, centerMeshes, channelById, config.centerWallOutset]);
 
   const mandalaCenterZ = getMandalaCenterZ(config.worldMapRadius);
 
@@ -1237,20 +1354,7 @@ function SplineAtriumBodyGraph({
     config.gate28ChannelOffsetZ,
   ]);
 
-  const computedIntegrationBranches = useMemo(() => {
-    return integrationBranches.map((br) => {
-      const startCenterId = GATE_BY_NUMBER[br.gates[0]]?.centerId ?? null;
-      const clipS = clipEndpointToCenterWall(
-        br.end,
-        br.start,
-        modelRoot,
-        startCenterId ? centerMeshes[startCenterId] : undefined
-      );
-      return { br, startCenterId, clipS };
-    });
-  }, [integrationBranches, modelRoot, centerMeshes, config.centerWallOutset]);
-
-  // 建立每個中心房間內壁的閘門數字標牌（對應各通道洞口位置，面向房間內部）
+  // 建立每個中心房間內壁的閘門數字標牌（對應各通道洞口位置，隨鏡頭自動正對）
   const wallGateMarkers = useMemo(() => {
     const out: WallGateMarker[] = [];
     const seen = new Set<string>();
@@ -1268,7 +1372,6 @@ function SplineAtriumBodyGraph({
       seen.add(dedupKey);
 
       const centerPos = centerPositions[centerId];
-      // 決定指向房間內部的水平法線
       let inX = 0;
       let inZ = 0;
       if (outNormal && Math.hypot(outNormal.x, outNormal.z) > 0.1) {
@@ -1302,11 +1405,13 @@ function SplineAtriumBodyGraph({
       pushMarker(item.startCenterId, item.ch.gates[0], item.clipS.point, item.clipS.normal, item.clipE.point);
       pushMarker(item.endCenterId, item.ch.gates[1], item.clipE.point, item.clipE.normal, item.clipS.point);
     }
-    for (const item of computedIntegrationBranches) {
-      pushMarker(item.startCenterId, item.br.gates[0], item.clipS.point, item.clipS.normal, item.br.end);
+    for (const seg of integrationNetwork.segments) {
+      if (seg.startCenterId && seg.wallGateNum !== undefined) {
+        pushMarker(seg.startCenterId, seg.wallGateNum, seg.start, seg.startNormal, seg.end);
+      }
     }
     return out;
-  }, [computedStandardChannels, computedIntegrationBranches, centerPositions, centerTopYs, activeGates]);
+  }, [computedStandardChannels, integrationNetwork.segments, centerPositions, centerTopYs, activeGates]);
 
   // 同步註冊真實九中心凸包房間與 36 條通道管線到巨觀物理引擎（bodyGraphPhysics）
   useEffect(() => {
@@ -1421,15 +1526,15 @@ function SplineAtriumBodyGraph({
         item.endCenterId
       );
     }
-    for (const item of computedIntegrationBranches) {
+    for (const seg of integrationNetwork.segments) {
       pushPipe(
-        item.br.id,
-        item.br.name,
-        item.br.gates,
-        item.clipS.point,
-        item.br.end,
-        item.startCenterId,
-        null
+        seg.id,
+        seg.name,
+        seg.gates,
+        seg.start,
+        seg.end,
+        seg.startCenterId,
+        seg.endCenterId
       );
     }
 
@@ -1442,7 +1547,7 @@ function SplineAtriumBodyGraph({
     modelRoot,
     centerMeshes,
     computedStandardChannels,
-    computedIntegrationBranches,
+    integrationNetwork.segments,
     config.bodyGraphScale,
     config.centerWallOutset,
     config.channelRadius,
@@ -1564,51 +1669,58 @@ function SplineAtriumBodyGraph({
         />
       ))}
 
-      {/* 整合迴路特殊接線：34 與 10（起點依外牆法線斜切貼齊，終點接 57-20 主幹線匯流點） */}
-      {computedIntegrationBranches.map(({ br, clipS }) => {
-        const isActiveBranch = isInInterior && interiorChannelId === br.id;
-        return (
-          <group key={br.id}>
-            <ChannelConduit
-              channelId={br.id}
-              channelName={br.name}
-              gates={br.gates}
-              start={clipS.point}
-              end={br.end}
-              startNormal={clipS.normal}
-              endNormal={br.junctionNormal}
-              activeA={br.activeA}
-              activeB={br.activeB}
-              isLight={isLight}
-              isInInterior={isInInterior}
-              isActiveInteriorChannel={isActiveBranch}
-              onSelectChannel={() =>
-                onSelectChannel(
-                  br.id,
-                  br.name,
-                  br.description,
-                  br.gates,
-                  toWorldTuple(clipS.point),
-                  toWorldTuple(br.end)
-                )
-              }
-            />
-            {/* 匯流點中空接頭環 */}
-            <mesh position={br.end}>
-              <sphereGeometry args={[config.junctionSphereRadius, 14, 14]} />
-              <meshStandardMaterial
-                color={br.activeA ? config.colorChannelActive : isLight ? config.colorChannelInactive : '#475569'}
-                emissive={br.activeA ? config.colorChannelActive : '#0f172a'}
-                emissiveIntensity={br.activeA ? 0.65 : 0.1}
-                side={THREE.DoubleSide}
-                transparent={isActiveBranch}
-                opacity={isActiveBranch ? config.macroSpaceOpacity : 1}
-                depthWrite={!isActiveBranch}
-              />
-            </mesh>
-          </group>
-        );
-      })}
+      {/* 整合迴路 5 段互連管線（10 / 20 / 34 / 57 彼此連通；四端點點擊出 3 張卡片、中段出 57-20 卡片） */}
+      {integrationNetwork.segments.map((seg) => (
+        <ChannelConduit
+          key={seg.id}
+          channelId={seg.id === 'seg-57-20-mid' ? '57-20' : seg.id}
+          channelName={seg.name}
+          gates={seg.gates}
+          start={seg.start}
+          end={seg.end}
+          startNormal={seg.startNormal}
+          endNormal={seg.endNormal}
+          activeA={seg.activeA}
+          activeB={seg.activeB}
+          isLight={isLight}
+          isInInterior={isInInterior}
+          isActiveInteriorChannel={isInInterior && interiorChannelId === seg.id}
+          onSelectChannel={() =>
+            onSelectChannel(
+              seg.id === 'seg-57-20-mid' ? '57-20' : seg.id,
+              seg.name,
+              seg.description,
+              seg.gates,
+              toWorldTuple(seg.start),
+              toWorldTuple(seg.end),
+              seg.cards,
+              seg.sourceGate
+            )
+          }
+        />
+      ))}
+
+      {/* 整合迴路 2 顆匯流接頭球（J10 與 J34，飛入人體圖時同步變半透明） */}
+      {integrationNetwork.junctions.map((j) => (
+        <mesh key={j.id} position={j.pos} renderOrder={isInInterior ? 3 : 0}>
+          <sphereGeometry
+            args={[
+              Math.max(config.junctionSphereRadius, config.channelRadius * 1.02),
+              16,
+              16,
+            ]}
+          />
+          <meshStandardMaterial
+            color={j.active ? config.colorChannelActive : isLight ? config.colorChannelInactive : '#475569'}
+            emissive={j.active ? config.colorChannelActive : '#0f172a'}
+            emissiveIntensity={j.active ? 0.65 : 0.1}
+            side={THREE.DoubleSide}
+            transparent={isInInterior}
+            opacity={isInInterior ? config.macroSpaceOpacity : 1}
+            depthWrite={!isInInterior}
+          />
+        </mesh>
+      ))}
 
       {/* 3D 曼陀羅四箭頭（Variables）：位置對齊 2D 本命圖（頭頂與邏輯中心兩側） */}
       {variables.length > 0 && (
@@ -1806,8 +1918,8 @@ export function BodyGraph3D() {
               const info = GATE_BY_NUMBER[gateNum];
               if (info) selectGate(info, worldPos);
             }}
-            onSelectChannel={(id, name, description, gates, start, end) =>
-              selectChannel(id, name, description, gates, start, end)
+            onSelectChannel={(id, name, description, gates, start, end, cards, sourceGate) =>
+              selectChannel(id, name, description, gates, start, end, cards, sourceGate)
             }
           />
         </Suspense>

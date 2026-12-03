@@ -58,6 +58,13 @@ export interface AvatarConfig {
   scale: number;
 }
 
+export interface ChannelCardItem {
+  channelId: string;
+  name: string;
+  description?: string;
+  gates: [number, number];
+}
+
 export type SelectedEntity =
   | { type: 'gate'; gate: GateInfo }
   | { type: 'center'; centerId: CenterId; worldPos?: [number, number, number] }
@@ -69,6 +76,9 @@ export type SelectedEntity =
       gates: [number, number];
       start: [number, number, number];
       end: [number, number, number];
+      /** 若為整合迴路閘門延伸段（10/20/34/57），一次列出相關的 3 張通道卡片 */
+      cards?: ChannelCardItem[];
+      sourceGate?: number;
     }
   | null;
 
@@ -144,7 +154,9 @@ interface WorldState {
     description: string,
     gates: [number, number],
     start: [number, number, number],
-    end: [number, number, number]
+    end: [number, number, number],
+    cards?: ChannelCardItem[],
+    sourceGate?: number
   ) => void;
   enterBodyGraphInteriorAuto: (fromGate?: number) => void;
   enterCenterInterior: (
@@ -465,9 +477,19 @@ export const useWorldStore = create<WorldState>((set, get) => ({
       cameraFocusTarget: focusPos ?? null,
     }),
 
-  selectChannel: (channelId, name, description, gates, start, end) =>
+  selectChannel: (channelId, name, description, gates, start, end, cards, sourceGate) =>
     set({
-      selected: { type: 'channel', channelId, name, description, gates, start, end },
+      selected: {
+        type: 'channel',
+        channelId,
+        name,
+        description,
+        gates,
+        start,
+        end,
+        cards,
+        sourceGate,
+      },
       cameraFocusTarget: [
         (start[0] + end[0]) / 2,
         (start[1] + end[1]) / 2,

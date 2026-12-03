@@ -329,6 +329,58 @@ body,
   left: 16px;
 }
 
+.inspector-card-stack {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  width: min(340px, 92vw);
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: auto;
+  z-index: 30;
+  padding-right: 2px;
+}
+
+.inspector-card-stack--left {
+  right: auto;
+  left: 16px;
+}
+
+.inspector-card-stack__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(9, 13, 26, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  backdrop-filter: blur(16px);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.inspector-close-inline {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 15px;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.inspector-card--stacked {
+  position: relative;
+  right: auto;
+  left: auto;
+  bottom: auto;
+  width: 100%;
+  padding: 14px 16px;
+}
+
 .macro-interior-bar {
   position: fixed;
   left: 50%;
@@ -530,6 +582,7 @@ body,
 .app-shell[data-theme='light'] .intro-card,
 .app-shell[data-theme='light'] .guide-panel,
 .app-shell[data-theme='light'] .inspector-card,
+.app-shell[data-theme='light'] .inspector-card-stack__head,
 .app-shell[data-theme='light'] .macro-interior-bar,
 .app-shell[data-theme='light'] .modal-card {
   background: rgba(255, 255, 255, 0.9);
