@@ -1,7 +1,17 @@
 import { useState } from 'react';
-import { CENTERS, MANDALA_GATES, QUADRANT_META, RING_RADII } from '../data/mandalaData';
+import {
+  CENTERS,
+  GATE_BY_NUMBER,
+  MANDALA_GATES,
+  QUADRANT_META,
+  RING_RADII,
+} from '../data/mandalaData';
 import { CITY_OPTIONS, DEFAULT_CITY } from '../data/cities';
 import { ENABLE_SUN_GUIDE, JourneyStage, useWorldStore } from '../store/useWorldStore';
+import { useSceneConfigStore } from '../store/useSceneConfigStore';
+import { getMandalaCenterZ } from '../world/WorldMapPreview3D';
+import { bodyGraphPhysics, getCenterSpawnWorldPos } from '../world/bodyGraphPhysics';
+import { avatarState } from '../world/avatarState';
 import { ChartResultPanel } from './ChartResultPanel';
 import { InfoModal, InfoModalRequest } from './InfoModal';
 
@@ -53,7 +63,7 @@ export function HudOverlay() {
   const setShowChartDrawer = useWorldStore((s) => s.setShowChartDrawer);
   const enterCorridorByGate = useWorldStore((s) => s.enterCorridorByGate);
   const enterCenterInterior = useWorldStore((s) => s.enterCenterInterior);
-  const enterChannelInterior = useWorldStore((s) => s.enterChannelInterior);
+  const exitInteriorSpace = useWorldStore((s) => s.exitInteriorSpace);
   const switchAdjacentCorridor = useWorldStore((s) => s.switchAdjacentCorridor);
   const setCorridorRadius = useWorldStore((s) => s.setCorridorRadius);
   const toggleCorridorDirection = useWorldStore((s) => s.toggleCorridorDirection);
@@ -106,6 +116,44 @@ export function HudOverlay() {
 
   const selectedCenter =
     selected?.type === 'center' ? CENTERS.find((c) => c.id === selected.centerId) : null;
+  const activeInteriorCenter =
+    interiorSpace?.type === 'center'
+      ? CENTERS.find((c) => c.id === interiorSpace.centerId) ?? null
+      : null;
+
+  const teleportToCenterRoom = (
+    centerId: (typeof CENTERS)[number]['id'],
+    fallbackWorldPos?: [number, number, number]
+  ) => {
+    const exactSpawn = getCenterSpawnWorldPos(centerId);
+    if (exactSpawn) {
+      enterCenterInterior(centerId, exactSpawn, true);
+      return;
+    }
+    const info = CENTERS.find((c) => c.id === centerId);
+    const cfg = useSceneConfigStore.getState().config;
+    const mandalaCenterZ = getMandalaCenterZ(cfg.worldMapRadius);
+    const pos: [number, number, number] =
+      fallbackWorldPos ??
+      (info
+        ? [
+            info.flatPos[0] * cfg.bodyGraphScale,
+            cfg.bodyGraphFlatY + 0.55,
+            info.flatPos[1] * cfg.bodyGraphScale + mandalaCenterZ,
+          ]
+        : [0, cfg.bodyGraphFlatY + 0.55, mandalaCenterZ]);
+    enterCenterInterior(centerId, pos, true);
+  };
+
+  const handleExitMacroInterior = () => {
+    const topY = Number.isFinite(bodyGraphPhysics.boundsMax.y)
+      ? bodyGraphPhysics.boundsMax.y + 0.65
+      : avatarState.position.y + 1.8;
+    if (avatarState.position.y < topY) {
+      avatarState.position.y = topY;
+    }
+    exitInteriorSpace();
+  };
   const activeCorridorGate = MANDALA_GATES[activeCorridorIndex];
   const inCorridor = stage === 'corridor' || stage === 'black-sun';
 
@@ -429,9 +477,40 @@ export function HudOverlay() {
         />
       )}
 
-      {/* 閘門／中心檢視卡（進入人體圖內部空間或 2D 模式後不顯示 3D 預覽卡） */}
-      {displayMode === 'universe-3d' && selected && !showChartDrawer && !interiorSpace && (
-        <aside className="inspector-card">
+      {/* 巨觀人體圖物理空間內狀態列（顯示目前所在中心／通道與快速退出捷徑） */}
+      {displayMode === 'universe-3d' && interiorSpace && (
+        <div className="macro-interior-bar">
+          <div className="macro-interior-bar__info">
+            <span className="guide-badge guide-badge--cyan">
+              {interiorSpace.type === 'center' ? '中心房間內' : '通道管線內'}
+            </span>
+            <strong>
+              {activeInteriorCenter
+                ? `${activeInteriorCenter.name} (${activeInteriorCenter.enName})`
+                : interiorSpace.type === 'channel'
+                  ? `通道 ${interiorSpace.channelId} · ${interiorSpace.name}`
+                  : '人體圖內部空間'}
+            </strong>
+            <span className="macro-interior-bar__hint">
+              {interiorSpace.type === 'center'
+                ? 'WASD 移動進通道・E 向上飛出房間・ESC 退出'
+                : 'WASD 沿通道穿梭至相連中心・通道壁不可直接進出外部'}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn-outline"
+            style={{ padding: '6px 12px', fontSize: 12, whiteSpace: 'nowrap' }}
+            onClick={handleExitMacroInterior}
+          >
+            ↑ 飛出至外部 (ESC)
+          </button>
+        </div>
+      )}
+
+      {/* 閘門／中心檢視卡（支援滑鼠／觸控點擊跳出 UI 傳送按鈕；跑圖面板開啟時自動靠左避免遮擋） */}
+      {displayMode === 'universe-3d' && selected && !interiorSpace && (
+        <aside className={`inspector-card ${showChartDrawer ? 'inspector-card--left' : ''}`}>
           <button type="button" className="inspector-close" onClick={clearSelection}>
             ✕
           </button>
@@ -491,47 +570,55 @@ export function HudOverlay() {
                 type="button"
                 className="btn-primary"
                 style={{ width: '100%', marginTop: 10 }}
-                onClick={() =>
-                  enterCenterInterior(
-                    selectedCenter.id,
-                    selected.worldPos ?? [selectedCenter.flatPos[0], 0.5, selectedCenter.flatPos[1]]
-                  )
-                }
+                onClick={() => teleportToCenterRoom(selectedCenter.id, selected.worldPos)}
               >
-                🚪 進入 {selectedCenter.name} 內部空間 →
+                🚪 直接傳送進入 {selectedCenter.name} →
               </button>
             </>
           )}
 
-          {selected.type === 'channel' && (
-            <>
-              <span className="guide-badge guide-badge--gold">
-                通道 · {selected.channelId}
-              </span>
-              <h3>{selected.name}</h3>
-              {selected.description && (
-                <p className="inspector-lead">{selected.description}</p>
-              )}
-              <div className="inspector-meta" style={{ marginBottom: 10 }}>
-                連接閘門：Gate {selected.gates[0]} ↔ Gate {selected.gates[1]}
-              </div>
-              <button
-                type="button"
-                className="btn-primary"
-                style={{ width: '100%' }}
-                onClick={() =>
-                  enterChannelInterior(
-                    selected.channelId,
-                    selected.name,
-                    selected.start,
-                    selected.end
-                  )
-                }
-              >
-                🌀 從此通道進入人體圖內部空間 →
-              </button>
-            </>
-          )}
+          {selected.type === 'channel' && (() => {
+            const cAId = GATE_BY_NUMBER[selected.gates[0]]?.centerId;
+            const cBId = GATE_BY_NUMBER[selected.gates[1]]?.centerId;
+            const cA = cAId ? CENTERS.find((c) => c.id === cAId) : null;
+            const cB = cBId ? CENTERS.find((c) => c.id === cBId) : null;
+            return (
+              <>
+                <span className="guide-badge guide-badge--gold">
+                  通道 · {selected.channelId}
+                </span>
+                <h3>{selected.name}</h3>
+                {selected.description && (
+                  <p className="inspector-lead">{selected.description}</p>
+                )}
+                <div className="inspector-meta" style={{ marginBottom: 10 }}>
+                  連接閘門：Gate {selected.gates[0]} ↔ Gate {selected.gates[1]}（通道僅連通兩端中心，請由相連中心進入）
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {cA && (
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ flex: 1, minWidth: 120 }}
+                      onClick={() => teleportToCenterRoom(cA.id)}
+                    >
+                      🚪 傳送進 {cA.name}
+                    </button>
+                  )}
+                  {cB && cB.id !== cA?.id && (
+                    <button
+                      type="button"
+                      className="btn-outline"
+                      style={{ flex: 1, minWidth: 120 }}
+                      onClick={() => teleportToCenterRoom(cB.id)}
+                    >
+                      🚪 傳送進 {cB.name}
+                    </button>
+                  )}
+                </div>
+              </>
+            );
+          })()}
         </aside>
       )}
 

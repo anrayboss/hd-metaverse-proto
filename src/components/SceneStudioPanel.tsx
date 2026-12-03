@@ -183,6 +183,10 @@ const STUDIO_PARAM_SPECS: Record<StudioNumericKey, ParamSpec> = {
   centerWallOutset: { min: 0, max: 0.4, step: 0.01, label: '中心外牆延伸厚度' },
   bodyGraphGateNumSize: { min: 0.35, max: 2.0, step: 0.04, label: '閘門數字大小' },
   bodyGraphGateExtrude: { min: 0.04, max: 0.8, step: 0.02, label: '定義閘門突出高度' },
+  macroSpaceOpacity: { min: 0.08, max: 0.9, step: 0.02, label: '飛入空間半透明濃度' },
+  macroWallGateNumSize: { min: 0.16, max: 1.0, step: 0.02, label: '內牆閘門數字大小' },
+  macroAvatarScale: { min: 0.1, max: 0.6, step: 0.02, label: '房內金探子縮放' },
+  macroCameraDist: { min: 1.5, max: 10.0, step: 0.2, label: '傳送進入鏡頭距離' },
   // 通道管線與匯流點
   channelRadius: { min: 0.06, max: 0.8, step: 0.01, label: '一般通道管徑' },
   channelActiveRadius: { min: 0.08, max: 1.0, step: 0.01, label: '定義通道管徑' },
@@ -335,6 +339,10 @@ export function SceneStudioPanel() {
           centerWallOutset: numCtrl('centerWallOutset'),
           bodyGraphGateNumSize: numCtrl('bodyGraphGateNumSize'),
           bodyGraphGateExtrude: numCtrl('bodyGraphGateExtrude'),
+          macroSpaceOpacity: numCtrl('macroSpaceOpacity'),
+          macroWallGateNumSize: numCtrl('macroWallGateNumSize'),
+          macroAvatarScale: numCtrl('macroAvatarScale'),
+          macroCameraDist: numCtrl('macroCameraDist'),
         },
         { collapsed: true }
       ),

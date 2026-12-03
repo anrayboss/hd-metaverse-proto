@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { useWorldStore } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { avatarState } from './avatarState';
+import { bodyGraphPhysics } from './bodyGraphPhysics';
 
 function createSoftShadowTexture(): THREE.CanvasTexture {
   const size = 128;
@@ -43,6 +44,7 @@ export function PlayerAvatar() {
   const isIdleCinematic = useWorldStore((s) => s.isIdleCinematic);
   const floorY = useSceneConfigStore((s) => s.config.floorY);
   const shadowMaxHeight = useSceneConfigStore((s) => s.config.avatarShadowMaxHeight);
+  const macroAvatarScale = useSceneConfigStore((s) => s.config.macroAvatarScale);
 
   const shadowTex = useMemo(() => createSoftShadowTexture(), []);
   useEffect(() => () => shadowTex.dispose(), [shadowTex]);
@@ -55,7 +57,11 @@ export function PlayerAvatar() {
     stage === 'black-sun';
 
   const contextScale =
-    interiorSpace !== null ? 0.36 : stage === 'corridor' || stage === 'black-sun' ? 0.68 : 1.0;
+    interiorSpace !== null
+      ? macroAvatarScale
+      : stage === 'corridor' || stage === 'black-sun'
+        ? 0.68
+        : 1.0;
 
   useFrame((state, delta) => {
     if (!rootRef.current || !visible) return;
@@ -92,13 +98,18 @@ export function PlayerAvatar() {
 
     // 離地 shadowMaxHeight（預設 2m）內於地面投影柔和陰影，越接近地面越清晰凝聚
     if (shadowMeshRef.current && shadowMatRef.current) {
-      const heightAboveFloor = avatarState.position.y - floorY;
+      let activeFloorY = floorY;
+      if (interiorSpace?.type === 'center') {
+        const room = bodyGraphPhysics.centers.get(interiorSpace.centerId);
+        if (room) activeFloorY = room.minY;
+      }
+      const heightAboveFloor = avatarState.position.y - activeFloorY;
       if (heightAboveFloor >= -0.2 && heightAboveFloor <= shadowMaxHeight) {
         const closeness = 1 - THREE.MathUtils.clamp(heightAboveFloor / Math.max(0.1, shadowMaxHeight), 0, 1);
         shadowMeshRef.current.visible = true;
         shadowMeshRef.current.position.set(
           avatarState.position.x,
-          floorY + 0.048,
+          activeFloorY + 0.032,
           avatarState.position.z
         );
         const radiusScale = avatarConfig.scale * contextScale * (1.55 - 0.65 * closeness);
@@ -133,7 +144,7 @@ export function PlayerAvatar() {
         />
       </mesh>
 
-      <group ref={rootRef} name="金探子化身">
+      <group ref={rootRef} name="金探子化身" renderOrder={15}>
       {/* 金探子核心球體 */}
       <mesh name="金探子核心">
         {avatarConfig.style === 'crystal-sprite' ? (

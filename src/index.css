@@ -321,6 +321,43 @@ body,
   backdrop-filter: blur(18px);
   border-radius: 18px;
   padding: 18px;
+  z-index: 30;
+}
+
+.inspector-card--left {
+  right: auto;
+  left: 16px;
+}
+
+.macro-interior-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: min(760px, 94vw);
+  padding: 10px 16px;
+  border-radius: 16px;
+  pointer-events: auto;
+  background: rgba(9, 13, 26, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  backdrop-filter: blur(16px);
+  z-index: 28;
+}
+
+.macro-interior-bar__info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  font-size: 13px;
+}
+
+.macro-interior-bar__hint {
+  font-size: 12px;
+  color: #94a3b8;
 }
 
 .inspector-card h3 {
@@ -493,6 +530,7 @@ body,
 .app-shell[data-theme='light'] .intro-card,
 .app-shell[data-theme='light'] .guide-panel,
 .app-shell[data-theme='light'] .inspector-card,
+.app-shell[data-theme='light'] .macro-interior-bar,
 .app-shell[data-theme='light'] .modal-card {
   background: rgba(255, 255, 255, 0.9);
   border-color: rgba(15, 23, 42, 0.14);

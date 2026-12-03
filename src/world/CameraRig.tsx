@@ -7,6 +7,14 @@ import { getGateWorldPosition, MANDALA_GATES } from '../data/mandalaData';
 import { ENABLE_INTERIOR_MODE, useWorldStore } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { avatarState } from './avatarState';
+import {
+  bodyGraphPhysics,
+  detectTopEntryCenter,
+  getCenterSpawnWorldPos,
+  MacroSpaceLocation,
+  resolveExternalBodyGraphCollision,
+  solveMacroInteriorMovement,
+} from './bodyGraphPhysics';
 import { MANDALA_3D_ANGLE_OFFSET } from './MandalaRing3D';
 import { getMandalaCenterZ } from './WorldMapPreview3D';
 
@@ -49,6 +57,8 @@ export function CameraRig() {
   const prevCorridorDirRef = useRef<'in' | 'out'>('in');
   const prevFreeRoamTickRef = useRef(0);
   const prevFreeRRef = useRef<number | null>(null);
+  const prevFreePosRef = useRef<THREE.Vector3>(new THREE.Vector3(0, 14, 0));
+  const interiorTeleportActiveRef = useRef(false);
   const corridorGlideRef = useRef(false);
   const freeRoamGlideRef = useRef(false);
   // 點擊上方鳥瞰按鈕時紀錄金探子與鏡頭座標（不 reset），待玩家再次操作金探子時平滑還原繼續
@@ -118,6 +128,13 @@ export function CameraRig() {
 
       if (e.code === 'Escape' && state.interiorSpace) {
         e.preventDefault();
+        // 按 ESC 離開巨觀人體圖內：將金探子優雅升至正上方開口外，避免留在牆內
+        const topY = Number.isFinite(bodyGraphPhysics.boundsMax.y)
+          ? bodyGraphPhysics.boundsMax.y + 0.65
+          : avatarState.position.y + 1.8;
+        if (avatarState.position.y < topY) {
+          avatarState.position.y = topY;
+        }
         state.exitInteriorSpace();
         return;
       }
@@ -235,8 +252,6 @@ export function CameraRig() {
   const nextAvatarPos = useMemo(() => new THREE.Vector3(), []);
   const deltaAvatar = useMemo(() => new THREE.Vector3(), []);
   const desiredCamVec = useMemo(() => new THREE.Vector3(), []);
-  const channelStartVec = useMemo(() => new THREE.Vector3(), []);
-  const channelEndVec = useMemo(() => new THREE.Vector3(), []);
 
   useFrame((_, delta) => {
     const controls = controlsRef.current;
@@ -343,8 +358,12 @@ export function CameraRig() {
       return;
     }
 
-    // 1. 人體圖內部自由探索（全第三人稱：controls.target 永遠綁定在 avatarState.position）
+    // 1. 巨觀人體圖物理空間探索（九中心房間四面牆滑行＋實心地板＋正上方出入口＋36 通道管線連通）
     if (currentMode === 'interior' && interiorSpace) {
+      isBirdEyeActiveRef.current = false;
+      freeRoamGlideRef.current = false;
+      resumingFlightRef.current = false;
+
       const entryKey =
         interiorSpace.type === 'free'
           ? 'free'
@@ -352,24 +371,45 @@ export function CameraRig() {
             ? `center:${interiorSpace.centerId}`
             : `channel:${interiorSpace.channelId}`;
 
-      if (interiorSpace.type !== 'free' && enteredCenterIdRef.current !== entryKey) {
-        if (interiorSpace.type === 'center') {
-          nextAvatarPos.set(...interiorSpace.position);
-          nextAvatarPos.y += 0.35;
-          desiredCamVec.copy(nextAvatarPos).add(new THREE.Vector3(0, 1.35, 3.8));
-        } else {
-          channelStartVec.set(...interiorSpace.start);
-          channelEndVec.set(...interiorSpace.end);
-          nextAvatarPos.lerpVectors(channelStartVec, channelEndVec, 0.14);
-          desiredCamVec.copy(nextAvatarPos).add(new THREE.Vector3(0, 1.35, 3.8));
+      // 點擊 UI 捷徑傳送進入某中心房間：立即傳送金探子至房內地板中央，鏡頭順滑拉近觀察
+      if (
+        interiorSpace.type === 'center' &&
+        interiorSpace.teleport !== false &&
+        enteredCenterIdRef.current !== entryKey
+      ) {
+        const spawn = getCenterSpawnWorldPos(interiorSpace.centerId) ?? interiorSpace.position;
+        nextAvatarPos.set(spawn[0], spawn[1], spawn[2]);
+        const dist = Math.max(1.6, config.macroCameraDist);
+        desiredCamVec.copy(nextAvatarPos).add(new THREE.Vector3(0, dist * 0.72, dist * 0.85));
+
+        if (!interiorTeleportActiveRef.current) {
+          avatarState.position.copy(nextAvatarPos);
+          avatarState.velocity.set(0, 0, 0);
+          interiorTeleportActiveRef.current = true;
         }
-        const lerpAlpha = 1 - Math.exp(-delta * 6.0);
-        avatarState.position.lerp(nextAvatarPos, lerpAlpha);
-        avatarState.velocity.set(0, 0, 0);
+
+        const keys = keysPressed.current;
+        const userMoved =
+          isUserInteracting.current ||
+          Boolean(
+            keys['KeyW'] ||
+              keys['KeyS'] ||
+              keys['KeyA'] ||
+              keys['KeyD'] ||
+              keys['ArrowUp'] ||
+              keys['ArrowDown'] ||
+              keys['ArrowLeft'] ||
+              keys['ArrowRight'] ||
+              keys['KeyQ'] ||
+              keys['KeyE']
+          );
+
+        const lerpAlpha = 1 - Math.exp(-delta * 7.5);
         camera.position.lerp(desiredCamVec, lerpAlpha);
         controls.target.lerp(avatarState.position, lerpAlpha);
-        if (avatarState.position.distanceTo(nextAvatarPos) < 0.08) {
+        if (camera.position.distanceTo(desiredCamVec) < 0.16 || userMoved) {
           enteredCenterIdRef.current = entryKey;
+          interiorTeleportActiveRef.current = false;
         }
         if (camera.position.y < minCamY) camera.position.y = minCamY;
         controls.update();
@@ -378,6 +418,7 @@ export function CameraRig() {
       }
 
       enteredCenterIdRef.current = entryKey;
+      interiorTeleportActiveRef.current = false;
 
       const keys = keysPressed.current;
       const speed =
@@ -394,58 +435,82 @@ export function CameraRig() {
 
       const verticalDelta = ((keys['KeyE'] ? 1 : 0) - (keys['KeyQ'] ? 1 : 0)) * speed;
 
+      // 儲存移動前位置，讓物理引擎解算後以「實際位移」同步推動鏡頭，撞牆時鏡頭不抖動
+      nextAvatarPos.copy(avatarState.position);
       if (moveDelta.lengthSq() > 0) {
         avatarState.position.add(moveDelta);
-        camera.position.add(moveDelta);
-        controls.target.add(moveDelta);
-        avatarState.velocity.copy(moveDelta).divideScalar(Math.max(delta, 0.001));
         avatarState.heading = Math.atan2(moveDelta.x, moveDelta.z);
-      } else {
-        avatarState.velocity.multiplyScalar(0.8);
+      }
+      if (verticalDelta !== 0) {
+        avatarState.position.y += verticalDelta;
       }
 
-      if (verticalDelta !== 0) {
-        const clampedAvatarY = Math.max(minAvatarY, avatarState.position.y + verticalDelta);
-        const actualDy = clampedAvatarY - avatarState.position.y;
-        avatarState.position.y = clampedAvatarY;
-        camera.position.y = Math.max(minCamY, camera.position.y + actualDy);
-        controls.target.y = clampedAvatarY;
+      const currentLoc: MacroSpaceLocation =
+        interiorSpace.type === 'center'
+          ? { type: 'center', centerId: interiorSpace.centerId }
+          : interiorSpace.type === 'channel'
+            ? { type: 'channel', channelId: interiorSpace.channelId, name: interiorSpace.name }
+            : null;
+
+      const avatarRadius = Math.max(0.08, config.macroAvatarScale * 0.55);
+      const physRes = solveMacroInteriorMovement(avatarState.position, currentLoc, avatarRadius);
+      bodyGraphPhysics.currentLocation = physRes.location;
+
+      deltaAvatar.subVectors(avatarState.position, nextAvatarPos);
+      if (deltaAvatar.lengthSq() > 1e-10) {
+        camera.position.add(deltaAvatar);
+        controls.target.add(deltaAvatar);
+        avatarState.velocity.copy(deltaAvatar).divideScalar(Math.max(delta, 0.001));
+      } else {
+        avatarState.velocity.multiplyScalar(0.8);
       }
 
       const xzAlpha = 1 - Math.exp(-delta * 14);
       controls.target.x = THREE.MathUtils.lerp(controls.target.x, avatarState.position.x, xzAlpha);
       controls.target.z = THREE.MathUtils.lerp(controls.target.z, avatarState.position.z, xzAlpha);
-      if (verticalDelta === 0) {
-        controls.target.y = THREE.MathUtils.lerp(controls.target.y, avatarState.position.y, xzAlpha);
-      }
+      controls.target.y = THREE.MathUtils.lerp(controls.target.y, avatarState.position.y, xzAlpha);
       if (camera.position.y < minCamY) camera.position.y = minCamY;
 
-      // GTA 式自動走出偵測（改判化身座標，避免拉遠鏡頭誤觸退出）
-      const avatarR = Math.hypot(avatarState.position.x, avatarState.position.z);
-      const avatarY = avatarState.position.y;
-
-      if (avatarR > 23.4 && avatarY < 5.2) {
-        const avatarAngle = Math.atan2(avatarState.position.z, avatarState.position.x);
-        let nearestGate = MANDALA_GATES[0];
-        let bestDiff = Infinity;
-        for (const g of MANDALA_GATES) {
-          let d = Math.abs(g.angleRad - avatarAngle);
-          if (d > Math.PI) d = Math.PI * 2 - d;
-          if (d < bestDiff) {
-            bestDiff = d;
-            nearestGate = g;
-          }
-        }
-        useWorldStore.getState().enterCorridorByGate(nearestGate.gate, 'out', 24.8);
+      // 從中心房間正上方開口飛出 → 無縫回到外部自由探索
+      if (physRes.exitedToExternal) {
+        avatarState.position.y += 0.16;
+        prevFreePosRef.current.copy(avatarState.position);
+        bodyGraphPhysics.currentLocation = null;
+        useWorldStore.getState().exitInteriorSpace();
+        controls.update();
         prevModeRef.current = currentMode;
         return;
       }
 
-      if (avatarY > 6.2) {
-        useWorldStore.getState().exitInteriorSpace();
-        useWorldStore.setState({ stage: 'free-roam' });
-        prevModeRef.current = currentMode;
-        return;
+      // 中心 ↔ 通道切換時即時同步 store，讓當前所在空間變半透明並更新 HUD／內牆數字
+      if (physRes.location) {
+        if (physRes.location.type === 'center') {
+          if (
+            interiorSpace.type !== 'center' ||
+            interiorSpace.centerId !== physRes.location.centerId
+          ) {
+            enteredCenterIdRef.current = `center:${physRes.location.centerId}`;
+            useWorldStore.getState().syncInteriorLocation({
+              type: 'center',
+              centerId: physRes.location.centerId,
+              position: [
+                avatarState.position.x,
+                avatarState.position.y,
+                avatarState.position.z,
+              ],
+            });
+          }
+        } else if (
+          interiorSpace.type !== 'channel' ||
+          interiorSpace.channelId !== physRes.location.channelId
+        ) {
+          enteredCenterIdRef.current = `channel:${physRes.location.channelId}`;
+          useWorldStore.getState().syncInteriorLocation({
+            type: 'channel',
+            channelId: physRes.location.channelId,
+            name: physRes.location.name,
+          });
+        }
       }
 
       controls.update();
@@ -454,6 +519,8 @@ export function CameraRig() {
     }
 
     enteredCenterIdRef.current = null;
+    interiorTeleportActiveRef.current = false;
+    bodyGraphPhysics.currentLocation = null;
 
     // 2. 1/64 曼陀羅閘門走廊（第三人稱：鏡頭跟在微中子後方並可 360° 繞轉觀察）
     if (currentMode === 'corridor') {
@@ -489,21 +556,21 @@ export function CameraRig() {
 
       const a = smoothCorridorAngle.current;
 
-      // 走廊內口無縫進人體圖：走到 R <= 23.2 且朝內時直接走進人體圖中庭內部（保持第三人稱距離）
-      if (ENABLE_INTERIOR_MODE && nextR <= 23.2 && corridorDirection === 'in') {
+      // 走廊內口走到 R <= 23.2 且朝內時：走出走廊進入人體圖中庭上方自由探索（由九中心正上方進入房間）
+      if (nextR <= 23.2 && corridorDirection === 'in') {
         const entryR = 20.6;
-        const entryY = Math.max(0.9, config.bodyGraphFlatY + 1.15);
+        const entryY = Math.max(2.6, config.bodyGraphFlatY + 3.2);
         avatarState.position.set(Math.cos(a) * entryR, entryY, mandalaCenterZ + Math.sin(a) * entryR);
+        prevFreePosRef.current.copy(avatarState.position);
         controls.target.copy(avatarState.position);
         camera.position.set(
-          Math.cos(a) * (entryR + 4.4),
-          entryY + 1.4,
-          mandalaCenterZ + Math.sin(a) * (entryR + 4.4)
+          Math.cos(a) * (entryR + 5.2),
+          entryY + 2.2,
+          mandalaCenterZ + Math.sin(a) * (entryR + 5.2)
         );
         controls.update();
-        useWorldStore
-          .getState()
-          .enterBodyGraphInteriorAuto(MANDALA_GATES[activeCorridorIndex].gate);
+        prevFreeRRef.current = entryR;
+        useWorldStore.setState({ stage: 'free-roam', interiorSpace: null, cameraFocusTarget: null });
         prevModeRef.current = currentMode;
         return;
       }
@@ -755,16 +822,43 @@ export function CameraRig() {
     }
     if (camera.position.y < minCamY) camera.position.y = minCamY;
 
-    // GTA 式自動進入偵測（改判相對於曼陀羅中心之化身座標；鳥瞰與重置飛往期間不觸發）
+    // 巨觀人體圖正上方進入偵測 ＋ 外牆／通道外壁防穿牆（鳥瞰與重置飛往期間不觸發）
     if (!freeRoamGlideRef.current && !isBirdEyeActiveRef.current) {
       const freeR = Math.hypot(avatarState.position.x, avatarState.position.z - mandalaCenterZ);
       const freeY = avatarState.position.y;
-      if (ENABLE_INTERIOR_MODE && freeR < 21.5 && freeY < 4.8 && freeY > -1.0) {
-        prevFreeRRef.current = freeR;
-        useWorldStore.getState().enterBodyGraphInteriorAuto();
-        prevModeRef.current = currentMode;
-        return;
+
+      if (ENABLE_INTERIOR_MODE) {
+        const enteredRoom = detectTopEntryCenter(prevFreePosRef.current, avatarState.position);
+        if (enteredRoom) {
+          // 從正上方開口飛進九中心房間：保留當前座標無縫進入，房間切換半透明並啟動四牆物理
+          avatarState.position.y = Math.max(
+            enteredRoom.minY + Math.max(0.08, config.macroAvatarScale * 0.55),
+            Math.min(avatarState.position.y, enteredRoom.maxY - 0.06)
+          );
+          enteredCenterIdRef.current = `center:${enteredRoom.centerId}`;
+          prevFreePosRef.current.copy(avatarState.position);
+          useWorldStore
+            .getState()
+            .enterCenterInterior(
+              enteredRoom.centerId,
+              [avatarState.position.x, avatarState.position.y, avatarState.position.z],
+              false
+            );
+          prevModeRef.current = currentMode;
+          return;
+        }
+
+        // 外部防穿牆：阻擋側面撞進九中心外牆與外部穿入通道管線
+        nextAvatarPos.copy(avatarState.position);
+        resolveExternalBodyGraphCollision(avatarState.position, 0.24);
+        deltaAvatar.subVectors(avatarState.position, nextAvatarPos);
+        if (deltaAvatar.lengthSq() > 1e-10) {
+          camera.position.add(deltaAvatar);
+          controls.target.add(deltaAvatar);
+        }
       }
+
+      prevFreePosRef.current.copy(avatarState.position);
 
       // 從曼陀羅外側向內穿透卦象（R = 88）無縫走進對應 1/64 閘門走廊
       if (
@@ -798,6 +892,7 @@ export function CameraRig() {
       prevFreeRRef.current = freeR;
     } else {
       prevFreeRRef.current = null;
+      prevFreePosRef.current.copy(avatarState.position);
     }
 
     controls.update();
@@ -823,7 +918,7 @@ export function CameraRig() {
         stage === 'black-sun' ||
         inInterior
       }
-      minDistance={1.5}
+      minDistance={inInterior ? 0.8 : 1.5}
       maxDistance={2400}
       maxPolarAngle={Math.PI / 2}
       onStart={() => {

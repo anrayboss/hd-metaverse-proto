@@ -39,6 +39,10 @@ export interface SceneConfig {
   centerWallOutset: number;
   bodyGraphGateNumSize: number;
   bodyGraphGateExtrude: number;
+  macroSpaceOpacity: number;
+  macroWallGateNumSize: number;
+  macroAvatarScale: number;
+  macroCameraDist: number;
   // 通道管線與匯流點
   channelRadius: number;
   channelActiveRadius: number;
@@ -160,6 +164,10 @@ export const DEFAULT_SCENE_CONFIG: SceneConfig = {
   worldMapLineOpacity: rawInitial.worldMapLineOpacity ?? 0.75,
   gate55ChannelOffsetZ: rawInitial.gate55ChannelOffsetZ ?? 0,
   gate28ChannelOffsetZ: rawInitial.gate28ChannelOffsetZ ?? 0,
+  macroSpaceOpacity: rawInitial.macroSpaceOpacity ?? 0.34,
+  macroWallGateNumSize: rawInitial.macroWallGateNumSize ?? 0.36,
+  macroAvatarScale: rawInitial.macroAvatarScale ?? 0.24,
+  macroCameraDist: rawInitial.macroCameraDist ?? 3.6,
   gateDigitOffsets: { ...(rawInitial.gateDigitOffsets ?? {}) },
   studioFolderOrder: Array.isArray(rawInitial.studioFolderOrder)
     ? [...rawInitial.studioFolderOrder]

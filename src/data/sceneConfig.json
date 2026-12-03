@@ -344,5 +344,9 @@
   "tardisRoomHeight": 16,
   "tardisTunnelRadius": 2.4,
   "tardisTunnelLength": 28,
-  "revolvingDoorSpeed": 2.8
+  "revolvingDoorSpeed": 2.8,
+  "macroSpaceOpacity": 0.34,
+  "macroWallGateNumSize": 0.36,
+  "macroAvatarScale": 0.24,
+  "macroCameraDist": 3.6
 }

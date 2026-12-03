@@ -15,6 +15,13 @@ import { VariableArrow, ViewMode } from '../engine/hdCalculator';
 import { useWorldStore, VariableDetailLevel } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { getMandalaCenterZ } from './WorldMapPreview3D';
+import {
+  bodyGraphPhysics,
+  CenterRoomPhysics,
+  ChannelPipePhysics,
+  computeConvexHullXZ,
+  Vec2XZ,
+} from './bodyGraphPhysics';
 
 const BODYGRAPH_GLB_URL = '/models/bodygraph.glb';
 
@@ -203,6 +210,7 @@ function ChannelConduit({
   activeB,
   isLight,
   isInInterior,
+  isActiveInteriorChannel,
   onSelectChannel,
 }: {
   channelId: string;
@@ -216,6 +224,7 @@ function ChannelConduit({
   activeB: boolean;
   isLight: boolean;
   isInInterior: boolean;
+  isActiveInteriorChannel: boolean;
   onSelectChannel: () => void;
 }) {
   const pulseRef = useRef<THREE.Mesh>(null);
@@ -273,7 +282,7 @@ function ChannelConduit({
     <group
       name={`Channel_${channelId}_${channelName}`}
       onClick={(e) => {
-        if (isInInterior || editGateDigits) return;
+        if (isInInterior || editGateDigits || e.delta > 8) return;
         e.stopPropagation();
         onSelectChannel();
       }}
@@ -287,8 +296,8 @@ function ChannelConduit({
         document.body.style.cursor = 'auto';
       }}
     >
-      {/* 前半段斜口中空管：Gate A 外牆 → 中點（始終保持 0% 透明度／完全不透明） */}
-      <mesh geometry={geomA}>
+      {/* 前半段斜口中空管：飛進該通道管線時切換為半透明，平時維持完全不透明 */}
+      <mesh geometry={geomA} renderOrder={isActiveInteriorChannel ? 3 : 0}>
         <meshStandardMaterial
           color={activeA ? activeColor : inactiveColor}
           emissive={activeA ? activeColor : '#0f172a'}
@@ -296,13 +305,14 @@ function ChannelConduit({
           roughness={0.35}
           metalness={0.25}
           side={THREE.DoubleSide}
-          transparent={false}
-          opacity={1}
+          transparent={isActiveInteriorChannel}
+          opacity={isActiveInteriorChannel ? config.macroSpaceOpacity : 1}
+          depthWrite={!isActiveInteriorChannel}
         />
       </mesh>
 
-      {/* 後半段斜口中空管：中點 → Gate B 外牆（始終保持 0% 透明度／完全不透明） */}
-      <mesh geometry={geomB}>
+      {/* 後半段斜口中空管：飛進該通道管線時切換為半透明，平時維持完全不透明 */}
+      <mesh geometry={geomB} renderOrder={isActiveInteriorChannel ? 3 : 0}>
         <meshStandardMaterial
           color={activeB ? activeColor : inactiveColor}
           emissive={activeB ? activeColor : '#0f172a'}
@@ -310,8 +320,9 @@ function ChannelConduit({
           roughness={0.35}
           metalness={0.25}
           side={THREE.DoubleSide}
-          transparent={false}
-          opacity={1}
+          transparent={isActiveInteriorChannel}
+          opacity={isActiveInteriorChannel ? config.macroSpaceOpacity : 1}
+          depthWrite={!isActiveInteriorChannel}
         />
       </mesh>
 
@@ -741,6 +752,104 @@ function BodyGraphGateNumbers3D({
 }
 
 /**
+ * 九中心房間內壁閘門數字標牌：
+ * - 位於各通道連接該中心的牆面內側（洞口上方），面向房間內部
+ * - 僅於玩家進入該中心房間時顯示，讓玩家在房內一眼辨識各通道對應的閘門編號
+ */
+interface WallGateMarker {
+  key: string;
+  gateNum: number;
+  centerId: CenterId;
+  position: [number, number, number];
+  rotationY: number;
+  isActive: boolean;
+}
+
+function CenterInteriorWallGates3D({
+  markers,
+  activeCenterId,
+}: {
+  markers: WallGateMarker[];
+  activeCenterId: CenterId | null;
+}) {
+  const config = useSceneConfigStore((s) => s.config);
+  const visibleMarkers = useMemo(
+    () => (activeCenterId ? markers.filter((m) => m.centerId === activeCenterId) : []),
+    [markers, activeCenterId]
+  );
+
+  const textures = useMemo(() => {
+    const map = new Map<string, THREE.CanvasTexture>();
+    for (const m of visibleMarkers) {
+      const key = `${m.gateNum}_${m.isActive ? '1' : '0'}`;
+      if (map.has(key)) continue;
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = m.isActive ? 'rgba(245, 158, 11, 0.92)' : 'rgba(15, 23, 42, 0.84)';
+        ctx.beginPath();
+        ctx.roundRect(14, 20, 100, 88, 20);
+        ctx.fill();
+        ctx.strokeStyle = m.isActive ? '#fef08a' : '#cbd5e1';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font =
+          '900 58px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Heiti TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(m.gateNum), 64, 66);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      tex.needsUpdate = true;
+      map.set(key, tex);
+    }
+    return map;
+  }, [visibleMarkers]);
+
+  useEffect(() => {
+    return () => {
+      textures.forEach((t) => t.dispose());
+    };
+  }, [textures]);
+
+  if (visibleMarkers.length === 0) return null;
+
+  const size = config.macroWallGateNumSize;
+
+  return (
+    <group name="CenterInteriorWallGates3D">
+      {visibleMarkers.map((m) => {
+        const tex = textures.get(`${m.gateNum}_${m.isActive ? '1' : '0'}`);
+        if (!tex) return null;
+        return (
+          <mesh
+            key={m.key}
+            position={m.position}
+            rotation={[0, m.rotationY, 0]}
+            renderOrder={12}
+          >
+            <planeGeometry args={[size, size]} />
+            <meshBasicMaterial
+              map={tex}
+              transparent
+              side={THREE.DoubleSide}
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
+/**
  * 讀取 Spline 匯出的 bodygraph.glb：
  * 1. 自動置中與等比縮放至中庭圓盤
  * 2. 依 Center_* 名稱套色與點擊事件
@@ -757,6 +866,7 @@ function SplineAtriumBodyGraph({
   yOffset,
   isInInterior,
   interiorCenterId,
+  interiorChannelId,
   onSelectCenter,
   onSelectGate,
   onSelectChannel,
@@ -771,6 +881,7 @@ function SplineAtriumBodyGraph({
   yOffset: number;
   isInInterior: boolean;
   interiorCenterId: CenterId | null;
+  interiorChannelId: string | null;
   onSelectCenter: (c: CenterInfo, worldPos: [number, number, number]) => void;
   onSelectGate: (gateNum: number, worldPos: [number, number, number]) => void;
   onSelectChannel: (
@@ -885,8 +996,10 @@ function SplineAtriumBodyGraph({
       if (!centerId) return;
 
       const isDef = definedCenters.includes(centerId);
+      const isActiveRoom = isInInterior && interiorCenterId === centerId;
       const defColor = config.colorBodyGraphCenterDefined;
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      mesh.renderOrder = isActiveRoom ? 2 : 0;
 
       for (const m of mats) {
         if (m instanceof THREE.MeshStandardMaterial) {
@@ -894,7 +1007,7 @@ function SplineAtriumBodyGraph({
           m.color.set(isDef ? defColor : '#ffffff');
           m.emissive.set(isDef ? defColor : '#ffffff');
           m.emissiveIntensity = isDef
-            ? isInInterior
+            ? isActiveRoom
               ? config.centerEmissiveDefined * 1.35
               : config.centerEmissiveDefined
             : isLight
@@ -903,16 +1016,18 @@ function SplineAtriumBodyGraph({
           m.metalness = isDef ? 0.12 : 0;
           m.roughness = isDef ? 0.45 : 0.65;
           m.side = THREE.DoubleSide;
-          // 人體圖中心即使在室內模式亦維持 0% 透明度（完全不透明）
-          m.transparent = false;
-          m.opacity = 1;
+          // 飛進該中心房間後變半透明以便看清裡面的人物，其餘中心維持不透明
+          m.transparent = isActiveRoom;
+          m.opacity = isActiveRoom ? config.macroSpaceOpacity : 1;
+          m.depthWrite = !isActiveRoom;
           m.needsUpdate = true;
         } else if ('color' in m && (m as THREE.MeshBasicMaterial).color instanceof THREE.Color) {
           const basic = m as THREE.MeshBasicMaterial;
           basic.color.set(isDef ? defColor : '#ffffff');
           basic.side = THREE.DoubleSide;
-          basic.transparent = false;
-          basic.opacity = 1;
+          basic.transparent = isActiveRoom;
+          basic.opacity = isActiveRoom ? config.macroSpaceOpacity : 1;
+          basic.depthWrite = !isActiveRoom;
           basic.needsUpdate = true;
         }
       }
@@ -922,9 +1037,10 @@ function SplineAtriumBodyGraph({
     definedCenters,
     isLight,
     isInInterior,
+    interiorCenterId,
     config.colorBodyGraphCenterDefined,
     config.centerEmissiveDefined,
-    config.centerInteriorOpacity,
+    config.macroSpaceOpacity,
   ]);
 
   // 九中心統一向外延伸水平厚度（保持水密不裂縫、Y 軸不變，消除尖圓角與斜口管間的小縫隙）
@@ -1072,9 +1188,273 @@ function SplineAtriumBodyGraph({
     v.z * config.bodyGraphScale + mandalaCenterZ,
   ];
 
+  // 統一預先計算一般通道與整合分支的斜切端點與牆面法線（供渲染、內牆閘門標牌與物理碰撞共用）
+  const computedStandardChannels = useMemo(() => {
+    const rootDz = config.rootSideChannelOffsetZ ?? 0;
+    const throatDz = config.throatTopChannelOffsetZ ?? 0;
+    const gate55Dz = config.gate55ChannelOffsetZ ?? 0;
+    const gate28Dz = config.gate28ChannelOffsetZ ?? 0;
+    const shiftEndpoint = (gateNum: number, pt: THREE.Vector3) => {
+      let dz = 0;
+      if (ROOT_SIDE_SHIFT_GATES.has(gateNum)) dz += rootDz;
+      if (THROAT_TOP_SHIFT_GATES.has(gateNum)) dz += throatDz;
+      if (gateNum === 55) dz += gate55Dz;
+      if (gateNum === 28) dz += gate28Dz;
+      return dz !== 0 ? new THREE.Vector3(pt.x, pt.y, pt.z + dz) : pt;
+    };
+
+    return standardChannels.map((ch) => {
+      const rawS = gatePositions[ch.gates[0]];
+      const rawE = gatePositions[ch.gates[1]];
+      const shiftedS = shiftEndpoint(ch.gates[0], rawS);
+      const shiftedE = shiftEndpoint(ch.gates[1], rawE);
+      const mid = shiftedS.clone().add(shiftedE).multiplyScalar(0.5);
+      const startCenterId = GATE_BY_NUMBER[ch.gates[0]]?.centerId ?? null;
+      const endCenterId = GATE_BY_NUMBER[ch.gates[1]]?.centerId ?? null;
+      const clipS = clipEndpointToCenterWall(
+        mid,
+        shiftedS,
+        modelRoot,
+        startCenterId ? centerMeshes[startCenterId] : undefined
+      );
+      const clipE = clipEndpointToCenterWall(
+        mid,
+        shiftedE,
+        modelRoot,
+        endCenterId ? centerMeshes[endCenterId] : undefined
+      );
+      return { ch, startCenterId, endCenterId, clipS, clipE };
+    });
+  }, [
+    standardChannels,
+    gatePositions,
+    modelRoot,
+    centerMeshes,
+    config.centerWallOutset,
+    config.rootSideChannelOffsetZ,
+    config.throatTopChannelOffsetZ,
+    config.gate55ChannelOffsetZ,
+    config.gate28ChannelOffsetZ,
+  ]);
+
+  const computedIntegrationBranches = useMemo(() => {
+    return integrationBranches.map((br) => {
+      const startCenterId = GATE_BY_NUMBER[br.gates[0]]?.centerId ?? null;
+      const clipS = clipEndpointToCenterWall(
+        br.end,
+        br.start,
+        modelRoot,
+        startCenterId ? centerMeshes[startCenterId] : undefined
+      );
+      return { br, startCenterId, clipS };
+    });
+  }, [integrationBranches, modelRoot, centerMeshes, config.centerWallOutset]);
+
+  // 建立每個中心房間內壁的閘門數字標牌（對應各通道洞口位置，面向房間內部）
+  const wallGateMarkers = useMemo(() => {
+    const out: WallGateMarker[] = [];
+    const seen = new Set<string>();
+
+    const pushMarker = (
+      centerId: CenterId | null,
+      gateNum: number,
+      wallPt: THREE.Vector3,
+      outNormal: THREE.Vector3 | null,
+      otherEnd: THREE.Vector3
+    ) => {
+      if (!centerId) return;
+      const dedupKey = `${centerId}_${gateNum}`;
+      if (seen.has(dedupKey)) return;
+      seen.add(dedupKey);
+
+      const centerPos = centerPositions[centerId];
+      // 決定指向房間內部的水平法線
+      let inX = 0;
+      let inZ = 0;
+      if (outNormal && Math.hypot(outNormal.x, outNormal.z) > 0.1) {
+        inX = -outNormal.x;
+        inZ = -outNormal.z;
+      } else if (centerPos) {
+        inX = centerPos.x - wallPt.x;
+        inZ = centerPos.z - wallPt.z;
+      } else {
+        inX = wallPt.x - otherEnd.x;
+        inZ = wallPt.z - otherEnd.z;
+      }
+      const len = Math.hypot(inX, inZ) || 1;
+      inX /= len;
+      inZ /= len;
+
+      const topY = centerTopYs[centerId] ?? wallPt.y + 0.4;
+      const markerY = Math.min(topY - 0.14, wallPt.y + 0.24);
+      const inset = 0.08;
+      out.push({
+        key: dedupKey,
+        gateNum,
+        centerId,
+        position: [wallPt.x + inX * inset, markerY, wallPt.z + inZ * inset],
+        rotationY: Math.atan2(inX, inZ),
+        isActive: activeGates.includes(gateNum),
+      });
+    };
+
+    for (const item of computedStandardChannels) {
+      pushMarker(item.startCenterId, item.ch.gates[0], item.clipS.point, item.clipS.normal, item.clipE.point);
+      pushMarker(item.endCenterId, item.ch.gates[1], item.clipE.point, item.clipE.normal, item.clipS.point);
+    }
+    for (const item of computedIntegrationBranches) {
+      pushMarker(item.startCenterId, item.br.gates[0], item.clipS.point, item.clipS.normal, item.br.end);
+    }
+    return out;
+  }, [computedStandardChannels, computedIntegrationBranches, centerPositions, centerTopYs, activeGates]);
+
+  // 同步註冊真實九中心凸包房間與 36 條通道管線到巨觀物理引擎（bodyGraphPhysics）
+  useEffect(() => {
+    modelRoot.updateMatrixWorld(true);
+    const invRootMat = modelRoot.matrixWorld.clone().invert();
+    const scale = config.bodyGraphScale;
+    const baseY = yOffset + 0.12;
+    const toWorldVec = (v: THREE.Vector3) =>
+      new THREE.Vector3(v.x * scale, v.y * scale + baseY, v.z * scale + mandalaCenterZ);
+
+    const nextCenters = new Map<CenterId, CenterRoomPhysics>();
+    const bMin = new THREE.Vector3(Infinity, Infinity, Infinity);
+    const bMax = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+    const tmpV = new THREE.Vector3();
+
+    for (const [cid, meshes] of Object.entries(centerMeshes)) {
+      if (!meshes || meshes.length === 0) continue;
+      const centerId = cid as CenterId;
+      const ptsXZ: Vec2XZ[] = [];
+      let minY = Infinity;
+      let maxY = -Infinity;
+
+      for (const mesh of meshes) {
+        const posAttr = mesh.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+        if (!posAttr) continue;
+        const meshToRoot = new THREE.Matrix4().multiplyMatrices(invRootMat, mesh.matrixWorld);
+        for (let i = 0; i < posAttr.count; i++) {
+          tmpV.fromBufferAttribute(posAttr, i).applyMatrix4(meshToRoot);
+          const wx = tmpV.x * scale;
+          const wy = tmpV.y * scale + baseY;
+          const wz = tmpV.z * scale + mandalaCenterZ;
+          ptsXZ.push({ x: wx, z: wz });
+          if (wy < minY) minY = wy;
+          if (wy > maxY) maxY = wy;
+          bMin.x = Math.min(bMin.x, wx);
+          bMin.y = Math.min(bMin.y, wy);
+          bMin.z = Math.min(bMin.z, wz);
+          bMax.x = Math.max(bMax.x, wx);
+          bMax.y = Math.max(bMax.y, wy);
+          bMax.z = Math.max(bMax.z, wz);
+        }
+      }
+
+      const hull = computeConvexHullXZ(ptsXZ);
+      if (hull.length < 3) continue;
+
+      let cx = 0;
+      let cz = 0;
+      for (const p of hull) {
+        cx += p.x;
+        cz += p.z;
+      }
+      cx /= hull.length;
+      cz /= hull.length;
+      let maxR = 0;
+      for (const p of hull) {
+        const r = Math.hypot(p.x - cx, p.z - cz);
+        if (r > maxR) maxR = r;
+      }
+
+      nextCenters.set(centerId, {
+        centerId,
+        hull,
+        centerWorld: new THREE.Vector3(cx, THREE.MathUtils.lerp(minY, maxY, 0.45), cz),
+        minY,
+        maxY,
+        boundingRadius: maxR,
+      });
+    }
+
+    const nextChannels: ChannelPipePhysics[] = [];
+    const pipeRadiusLocal = Math.max(config.channelInsideRadius, config.channelActiveRadius, config.channelRadius);
+    const pipeRadiusWorld = pipeRadiusLocal * scale;
+
+    const pushPipe = (
+      channelId: string,
+      name: string,
+      gates: [number, number],
+      startLocal: THREE.Vector3,
+      endLocal: THREE.Vector3,
+      startCenterId: CenterId | null,
+      endCenterId: CenterId | null
+    ) => {
+      const startWorld = toWorldVec(startLocal);
+      const endWorld = toWorldVec(endLocal);
+      const vec = endWorld.clone().sub(startWorld);
+      const length = vec.length();
+      if (length < 1e-4) return;
+      const dir = vec.divideScalar(length);
+      nextChannels.push({
+        channelId,
+        name,
+        gates,
+        startWorld,
+        endWorld,
+        startCenterId,
+        endCenterId,
+        dir,
+        length,
+        radiusWorld: pipeRadiusWorld,
+      });
+    };
+
+    for (const item of computedStandardChannels) {
+      pushPipe(
+        item.ch.id,
+        item.ch.name,
+        item.ch.gates,
+        item.clipS.point,
+        item.clipE.point,
+        item.startCenterId,
+        item.endCenterId
+      );
+    }
+    for (const item of computedIntegrationBranches) {
+      pushPipe(
+        item.br.id,
+        item.br.name,
+        item.br.gates,
+        item.clipS.point,
+        item.br.end,
+        item.startCenterId,
+        null
+      );
+    }
+
+    bodyGraphPhysics.centers = nextCenters;
+    bodyGraphPhysics.channels = nextChannels;
+    bodyGraphPhysics.boundsMin.copy(bMin);
+    bodyGraphPhysics.boundsMax.copy(bMax);
+    bodyGraphPhysics.version += 1;
+  }, [
+    modelRoot,
+    centerMeshes,
+    computedStandardChannels,
+    computedIntegrationBranches,
+    config.bodyGraphScale,
+    config.centerWallOutset,
+    config.channelRadius,
+    config.channelActiveRadius,
+    config.channelInsideRadius,
+    yOffset,
+    mandalaCenterZ,
+  ]);
+
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
-    // 進入人體圖內部空間或閘門數字拖曳編輯模式後，暫停點擊中心／閘門預覽互動
-    if (isInInterior || editGateDigits) return;
+    // 進入人體圖內部空間、閘門數字拖曳編輯模式或鏡頭拖曳旋轉時不觸發選取
+    if (isInInterior || editGateDigits || e.delta > 8) return;
     const target = e.object;
     const gateNum = target.userData.gateNumber as number | undefined;
     if (gateNum !== undefined) {
@@ -1135,6 +1515,12 @@ function SplineAtriumBodyGraph({
         onSelectGate={(gateNum, pos) => onSelectGate(gateNum, toWorldTuple(pos))}
       />
 
+      {/* 九中心房間內壁閘門數字標牌（玩家飛入房間時於各通道洞口牆面清楚標註閘門編號） */}
+      <CenterInteriorWallGates3D
+        markers={wallGateMarkers}
+        activeCenterId={isInInterior ? interiorCenterId : null}
+      />
+
       {/* 當攝影機位於人體圖內部空間時，提供柔光照明看清九中心與通道連通內室 */}
       {isInInterior && (
         <pointLight
@@ -1150,75 +1536,37 @@ function SplineAtriumBodyGraph({
       )}
 
       {/* 一般通道中空管線（兩端以 Raycaster 精準斜切貼齊九中心外牆，房間內部零突刺） */}
-      {standardChannels.map((ch) => {
-        const rawS = gatePositions[ch.gates[0]];
-        const rawE = gatePositions[ch.gates[1]];
-        const rootDz = config.rootSideChannelOffsetZ ?? 0;
-        const throatDz = config.throatTopChannelOffsetZ ?? 0;
-        const gate55Dz = config.gate55ChannelOffsetZ ?? 0;
-        const gate28Dz = config.gate28ChannelOffsetZ ?? 0;
-        const shiftEndpoint = (gateNum: number, pt: THREE.Vector3) => {
-          let dz = 0;
-          if (ROOT_SIDE_SHIFT_GATES.has(gateNum)) dz += rootDz;
-          if (THROAT_TOP_SHIFT_GATES.has(gateNum)) dz += throatDz;
-          if (gateNum === 55) dz += gate55Dz;
-          if (gateNum === 28) dz += gate28Dz;
-          return dz !== 0 ? new THREE.Vector3(pt.x, pt.y, pt.z + dz) : pt;
-        };
-        const shiftedS = shiftEndpoint(ch.gates[0], rawS);
-        const shiftedE = shiftEndpoint(ch.gates[1], rawE);
-        const mid = shiftedS.clone().add(shiftedE).multiplyScalar(0.5);
-        const startCenterId = GATE_BY_NUMBER[ch.gates[0]]?.centerId;
-        const endCenterId = GATE_BY_NUMBER[ch.gates[1]]?.centerId;
-        const clipS = clipEndpointToCenterWall(
-          mid,
-          shiftedS,
-          modelRoot,
-          startCenterId ? centerMeshes[startCenterId] : undefined
-        );
-        const clipE = clipEndpointToCenterWall(
-          mid,
-          shiftedE,
-          modelRoot,
-          endCenterId ? centerMeshes[endCenterId] : undefined
-        );
-        return (
-          <ChannelConduit
-            key={ch.id}
-            channelId={ch.id}
-            channelName={ch.name}
-            gates={ch.gates}
-            start={clipS.point}
-            end={clipE.point}
-            startNormal={clipS.normal}
-            endNormal={clipE.normal}
-            activeA={activeGates.includes(ch.gates[0])}
-            activeB={activeGates.includes(ch.gates[1])}
-            isLight={isLight}
-            isInInterior={isInInterior}
-            onSelectChannel={() =>
-              onSelectChannel(
-                ch.id,
-                ch.name,
-                ch.description,
-                ch.gates,
-                toWorldTuple(clipS.point),
-                toWorldTuple(clipE.point)
-              )
-            }
-          />
-        );
-      })}
+      {computedStandardChannels.map(({ ch, clipS, clipE }) => (
+        <ChannelConduit
+          key={ch.id}
+          channelId={ch.id}
+          channelName={ch.name}
+          gates={ch.gates}
+          start={clipS.point}
+          end={clipE.point}
+          startNormal={clipS.normal}
+          endNormal={clipE.normal}
+          activeA={activeGates.includes(ch.gates[0])}
+          activeB={activeGates.includes(ch.gates[1])}
+          isLight={isLight}
+          isInInterior={isInInterior}
+          isActiveInteriorChannel={isInInterior && interiorChannelId === ch.id}
+          onSelectChannel={() =>
+            onSelectChannel(
+              ch.id,
+              ch.name,
+              ch.description,
+              ch.gates,
+              toWorldTuple(clipS.point),
+              toWorldTuple(clipE.point)
+            )
+          }
+        />
+      ))}
 
       {/* 整合迴路特殊接線：34 與 10（起點依外牆法線斜切貼齊，終點接 57-20 主幹線匯流點） */}
-      {integrationBranches.map((br) => {
-        const startCenterId = GATE_BY_NUMBER[br.gates[0]]?.centerId;
-        const clipS = clipEndpointToCenterWall(
-          br.end,
-          br.start,
-          modelRoot,
-          startCenterId ? centerMeshes[startCenterId] : undefined
-        );
+      {computedIntegrationBranches.map(({ br, clipS }) => {
+        const isActiveBranch = isInInterior && interiorChannelId === br.id;
         return (
           <group key={br.id}>
             <ChannelConduit
@@ -1233,6 +1581,7 @@ function SplineAtriumBodyGraph({
               activeB={br.activeB}
               isLight={isLight}
               isInInterior={isInInterior}
+              isActiveInteriorChannel={isActiveBranch}
               onSelectChannel={() =>
                 onSelectChannel(
                   br.id,
@@ -1252,8 +1601,9 @@ function SplineAtriumBodyGraph({
                 emissive={br.activeA ? config.colorChannelActive : '#0f172a'}
                 emissiveIntensity={br.activeA ? 0.65 : 0.1}
                 side={THREE.DoubleSide}
-                transparent={isInInterior}
-                opacity={isInInterior ? config.centerInteriorOpacity : 1}
+                transparent={isActiveBranch}
+                opacity={isActiveBranch ? config.macroSpaceOpacity : 1}
+                depthWrite={!isActiveBranch}
               />
             </mesh>
           </group>
@@ -1450,6 +1800,7 @@ export function BodyGraph3D() {
             yOffset={config.bodyGraphFlatY}
             isInInterior={interiorSpace !== null}
             interiorCenterId={interiorSpace?.type === 'center' ? interiorSpace.centerId : null}
+            interiorChannelId={interiorSpace?.type === 'channel' ? interiorSpace.channelId : null}
             onSelectCenter={(c, worldPos) => selectCenter(c.id, worldPos)}
             onSelectGate={(gateNum, worldPos) => {
               const info = GATE_BY_NUMBER[gateNum];

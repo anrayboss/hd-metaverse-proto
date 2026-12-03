@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { CENTERS, CenterId, GATE_BY_NUMBER } from '../data/mandalaData';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
+import { getMandalaCenterZ } from '../world/WorldMapPreview3D';
+import { getCenterSpawnWorldPos } from '../world/bodyGraphPhysics';
 import { useWorldStore } from '../store/useWorldStore';
 
 const COVERING_GATES = new Set([15, 5, 2, 14, 46, 29]);
@@ -332,17 +334,21 @@ export function BodyGraph2DSvg({ className = '' }: { className?: string }) {
       const centerId = SVG_ID_TO_CENTER_ID[id];
       if (centerId) {
         e.stopPropagation();
+        const exactSpawn = getCenterSpawnWorldPos(centerId);
         const centerInfo = CENTERS.find((c) => c.id === centerId);
         const cfg = useSceneConfigStore.getState().config;
-        const pos: [number, number, number] = centerInfo
-          ? [
-              centerInfo.flatPos[0] * cfg.bodyGraphScale,
-              cfg.bodyGraphFlatY + 0.55,
-              centerInfo.flatPos[1] * cfg.bodyGraphScale,
-            ]
-          : [0, cfg.bodyGraphFlatY + 0.55, 0];
+        const mandalaCenterZ = getMandalaCenterZ(cfg.worldMapRadius);
+        const pos: [number, number, number] =
+          exactSpawn ??
+          (centerInfo
+            ? [
+                centerInfo.flatPos[0] * cfg.bodyGraphScale,
+                cfg.bodyGraphFlatY + 0.55,
+                centerInfo.flatPos[1] * cfg.bodyGraphScale + mandalaCenterZ,
+              ]
+            : [0, cfg.bodyGraphFlatY + 0.55, mandalaCenterZ]);
         setDisplayMode('universe-3d');
-        enterCenterInterior(centerId, pos);
+        enterCenterInterior(centerId, pos, true);
         return;
       }
 
