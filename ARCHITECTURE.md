@@ -1,0 +1,141 @@
+# 專案架構圖（hd-metaverse-proto）
+
+> 本文件由專案根目錄維護，反映 `hd-metaverse-proto` 當下的實際模組分層與資料流。依據 [AGENTS.md](./AGENTS.md) 規範，**凡專案架構發生變動（新增／移除／重構模組、資料流、Store、Engine 或外部服務）皆須同步更新本檔**。
+
+## 技術棧總覽
+
+- **建置與框架**：Vite 6 + React 18 + TypeScript 5
+- **3D 渲染引擎**：Three.js (`0.170`) + React Three Fiber (`@react-three/fiber`) + `@react-three/drei`
+- **狀態管理與調參**：Zustand 5 + Leva (`SceneStudioPanel`)
+- **星曆與人類設計計算**：`swisseph-wasm`（純前端 WASM，後續規劃去 GPL 化）
+- **資料與驗證**：靜態 JSON/TS 字典 + `npm run verify`（`scripts/verify-data.mjs`、`scripts/verify-chart.mjs`）
+
+---
+
+## 1. 系統分層架構圖
+
+```mermaid
+flowchart TB
+    subgraph Entry["入口層 (Entry)"]
+        HTML["index.html"] --> MAIN["src/main.tsx"] --> APP["src/App.tsx"]
+    end
+
+    subgraph UI["2D 介面與調參層 (src/components/)"]
+        FLAT["FlatChartStage.tsx<br/>2D 視圖容器"]
+        BG2D["BodyGraph2DSvg.tsx<br/>2D 人體圖"]
+        BM2D["BasicMandala2D.tsx<br/>2D 基礎曼陀羅"]
+        RES["ChartResultPanel.tsx<br/>跑圖結果與清單"]
+        HUD["HudOverlay.tsx<br/>3D HUD / 空間傳送按鈕"]
+        MODAL["InfoModal.tsx<br/>閘門與通道卡片"]
+        IDLE["IdleCinematicOverlay.tsx<br/>待機電影模式"]
+        STUDIO["SceneStudioPanel.tsx<br/>Leva 創作者即時調參"]
+        FLAT --> BG2D
+        FLAT --> BM2D
+        FLAT --> RES
+    end
+
+    subgraph World["3D 元宇宙場景層 (src/world/)"]
+        UNI["UniverseScene.tsx<br/>R3F 總場景與燈光"]
+        MANDALA["MandalaRing3D.tsx<br/>3D 終極曼陀羅 10 層環"]
+        BG3D["BodyGraph3D.tsx<br/>3D 巨觀九中心與 36 通道"]
+        PHYS["bodyGraphPhysics.ts<br/>凸包牆面碰撞與 10-20-34-57 管線"]
+        CORR["PhysiologyCorridors3D.tsx<br/>64 閘門生理走廊"]
+        AVATAR["PlayerAvatar.tsx<br/>金探子玩家角色"]
+        AVSTATE["avatarState.ts<br/>角色位置共享狀態"]
+        CAM["CameraRig.tsx<br/>鏡頭控制與鍵盤/觸控移動"]
+        NEU["NeutrinoField.tsx<br/>微中子粒子場"]
+        MAP["WorldMapPreview3D.tsx<br/>世界地圖預覽"]
+        RULER["RulerOverlay.tsx<br/>Shift+R 3D 尺規"]
+
+        UNI --> MANDALA
+        UNI --> BG3D
+        UNI --> CORR
+        UNI --> AVATAR
+        UNI --> CAM
+        UNI --> NEU
+        UNI --> MAP
+        UNI --> RULER
+        BG3D <--> PHYS
+        AVATAR <--> AVSTATE
+        CAM <--> AVSTATE
+        CAM <--> PHYS
+    end
+
+    subgraph Store["狀態管理層 (src/store/)"]
+        WSTORE["useWorldStore.ts<br/>星盤資料 / 視圖模式 / 空間狀態 / 過濾器"]
+        CSTORE["useSceneConfigStore.ts<br/>視覺、排版與巨觀物理參數"]
+    end
+
+    subgraph Engine["計算與存取引擎 (src/engine/)"]
+        EPH["ephemeris.ts<br/>swisseph-wasm 天體黃經"]
+        CALC["hdCalculator.ts<br/>閘門 / 爻色調基 / 中心通道 / 類型權威"]
+        CHART["hdChart.ts<br/>本命圖與當下流日組裝"]
+        REC["chartRecords.ts<br/>localStorage 檔案存讀"]
+        EPH --> CALC --> CHART
+    end
+
+    subgraph Data["靜態資料與資源 (src/data/ & public/)"]
+        MDATA["mandalaData.ts / fixings.ts<br/>64 卦序與爻線修正"]
+        CITIES["cities.ts<br/>離線城市經緯度與時區"]
+        DICT["dictionary.json / crossNames.json / 通道字典.md"]
+        SCFG["sceneConfig.json<br/>預設場景參數"]
+        ASSETS["public/models/bodygraph.glb<br/>public/assets/body-graph.svg"]
+    end
+
+    subgraph Verify["自動化驗證 (scripts/)"]
+        VDATA["verify-data.mjs"]
+        VCHART["verify-chart.mjs"]
+    end
+
+    APP --> UI
+    APP --> World
+    UI <--> WSTORE
+    World <--> WSTORE
+    STUDIO <--> CSTORE
+    World --> CSTORE
+    CSTORE <--> SCFG
+    WSTORE --> CHART
+    WSTORE <--> REC
+    CALC --> MDATA
+    CALC --> DICT
+    CHART --> CITIES
+    BG3D --> ASSETS
+    BG2D --> ASSETS
+    Verify -.-> Engine
+    Verify -.-> Data
+```
+
+---
+
+## 2. 核心資料流與調參同步
+
+```mermaid
+flowchart LR
+    INPUT["使用者出生輸入 / 開機當下流日"] --> EPH["ephemeris.ts (swisseph-wasm)"]
+    EPH --> CALC["hdCalculator.ts + hdChart.ts"]
+    CALC --> WSTORE["useWorldStore"]
+    WSTORE --> V2D["2D 視圖 (BodyGraph2DSvg / BasicMandala2D)"]
+    WSTORE --> V3D["3D 場景 (MandalaRing3D / BodyGraph3D / Corridors)"]
+
+    DEV["創作者操作 Leva 面板"] <--> STUDIO["SceneStudioPanel"]
+    STUDIO <--> CSTORE["useSceneConfigStore"]
+    CSTORE <--> JSON["sceneConfig.json"]
+    CSTORE --> V3D
+```
+
+---
+
+## 3. 目錄與模組職責速查
+
+| 目錄 / 檔案 | 職責說明 |
+| :--- | :--- |
+| `src/App.tsx` | 應用外殼，統籌 2D（`FlatChartStage`）與 3D（`UniverseScene`）視圖切換、HUD、Modal 與 Leva 面板掛載 |
+| `src/engine/` | 純前端星曆與人類設計核心演算法（`ephemeris.ts`、`hdCalculator.ts`、`hdChart.ts`）與本機紀錄存取（`chartRecords.ts`） |
+| `src/store/` | Zustand 狀態中心：`useWorldStore.ts` 管理星盤與互動狀態；`useSceneConfigStore.ts` 管理可調參數並對接 `sceneConfig.json` |
+| `src/world/` | Three.js / R3F 3D 場景：終極曼陀羅、巨觀九中心／36 通道物理空間（`bodyGraphPhysics.ts`）、64 閘門走廊、金探子角色、鏡頭控制器、微中子場與尺規 |
+| `src/components/` | 2D 平面人體圖、基礎曼陀羅、星盤結果清單、3D HUD（含空間快捷傳送）、閘門／通道資訊卡、電影待機覆蓋層與 Leva 調參面板 |
+| `src/data/` | 曼陀羅結構常數、離線城市時區、輪迴交叉名稱、術語與通道字典、預設場景參數 JSON |
+| `public/` | 3D 人體圖模型（`models/bodygraph.glb`）與 2D 向量底圖（`assets/body-graph.svg`） |
+| `scripts/` | CI / 本機驗證腳本（`npm run verify`），檢查字典完整性與星盤計算正確性 |
+| `SPEC.md` / `HANDOFF.md` / `WORLD.md` | 專案規格書、跨對話交接文件與世界觀設計文件 |
+| `AGENTS.md` | 專案協作規則（Git Commit/Push、開發日誌、創作者調參連動、商用授權檢查、架構圖自動同步） |
