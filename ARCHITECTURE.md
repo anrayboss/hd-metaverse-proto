@@ -107,7 +107,60 @@ flowchart TB
 
 ---
 
-## 2. 核心資料流與調參同步
+## 2. 純文字架構圖（ASCII / 純文字檢視用）
+
+```text
++-----------------------------------------------------------------------------------+
+|                                   ENTRY 入口層                                     |
+|                    index.html  -->  src/main.tsx  -->  src/App.tsx                |
++-----------------------------------------+-----------------------------------------+
+                                          |
+                 +------------------------+------------------------+
+                 v                                                 v
++----------------------------------------+   +--------------------------------------+
+|       2D UI 與調參層 src/components/   |   |      3D 元宇宙場景層 src/world/       |
+|  - FlatChartStage.tsx                  |   |  - UniverseScene.tsx (R3F 總場景)     |
+|    ├─ BodyGraph2DSvg.tsx (2D 人體圖)   |   |    ├─ MandalaRing3D.tsx (10層曼陀羅)  |
+|    ├─ BasicMandala2D.tsx (2D 曼陀羅)   |   |    ├─ BodyGraph3D.tsx (巨觀9中心/36道)|
+|    └─ ChartResultPanel.tsx (結果清單)  |   |    │   └─ bodyGraphPhysics.ts (碰撞)  |
+|  - HudOverlay.tsx (3D HUD / 空間傳送)  |   |    ├─ PhysiologyCorridors3D.tsx (64廊)|
+|  - InfoModal.tsx (閘門/通道卡片)       |   |    ├─ PlayerAvatar.tsx + avatarState  |
+|  - IdleCinematicOverlay.tsx (待機電影) |   |    ├─ CameraRig.tsx (鏡頭/移動/碰撞)  |
+|  - SceneStudioPanel.tsx (Leva 調參)    |   |    ├─ NeutrinoField.tsx (微中子場)    |
++-------------------+--------------------+   |    ├─ WorldMapPreview3D.tsx (地圖預覽)|
+                    |                        |    └─ RulerOverlay.tsx (Shift+R 尺規) |
+                    |                        +-------------------+------------------+
+                    |                                            |
+                    +---------------------+----------------------+
+                                          v
++-----------------------------------------------------------------------------------+
+|                              STATE 狀態管理層 src/store/                           |
+|  [useWorldStore.ts] 星盤資料 / 視圖模式 / 巨觀空間狀態 / 過濾器 / 電影待機        |
+|  [useSceneConfigStore.ts] 視覺、排版與巨觀物理參數  <====>  Leva 面板雙向綁定      |
++------------------------+---------------------------------------+------------------+
+                         |                                       |
+                         v                                       v
++--------------------------------------------+   +----------------------------------+
+|        ENGINE 計算與存取層 src/engine/     |   |    DATA & ASSETS 資料與資源層    |
+|  - ephemeris.ts (swisseph-wasm 天體黃經)   |   |  src/data/                       |
+|      ↓                                     |   |  - mandalaData.ts / fixings.ts   |
+|  - hdCalculator.ts (閘門/爻色調基/中心通道)|-->|  - cities.ts (離線城市時區)      |
+|      ↓                                     |   |  - dictionary.json / 通道字典.md |
+|  - hdChart.ts (本命圖與當下流日組裝)       |   |  - crossNames.json               |
+|  - chartRecords.ts (localStorage 檔案存讀) |   |  - sceneConfig.json (預設參數)   |
++---------------------+----------------------+   |  public/                         |
+                      ^                          |  - models/bodygraph.glb          |
+                      | (npm run verify)         |  - assets/body-graph.svg         |
+          +-----------+-----------+              +----------------------------------+
+          |   scripts/ 驗證層     |                               ^
+          | - verify-data.mjs     | - - - - - - - - - - - - - - - +
+          | - verify-chart.mjs    |
+          +-----------------------+
+```
+
+---
+
+## 3. 核心資料流與調參同步
 
 ```mermaid
 flowchart LR
@@ -125,7 +178,7 @@ flowchart LR
 
 ---
 
-## 3. 目錄與模組職責速查
+## 4. 目錄與模組職責速查
 
 | 目錄 / 檔案 | 職責說明 |
 | :--- | :--- |
