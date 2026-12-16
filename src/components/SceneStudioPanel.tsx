@@ -1006,8 +1006,8 @@ export function SceneStudioPanel() {
           className="ruler-badge"
           style={{
             position: 'fixed',
-            left: Math.min(window.innerWidth - 360, hoveredRuler.clientX + 16),
-            top: Math.min(window.innerHeight - 116, hoveredRuler.clientY + 16),
+            left: Math.min(window.innerWidth - 380, hoveredRuler.clientX + 16),
+            top: Math.min(window.innerHeight - 156, hoveredRuler.clientY + 16),
             pointerEvents: 'none',
             zIndex: 9998,
           }}
@@ -1018,12 +1018,20 @@ export function SceneStudioPanel() {
             {hoveredRuler.size[2].toFixed(2)}m
           </div>
           <div className="ruler-badge__dims">
-            座標 X {hoveredRuler.position[0].toFixed(2)} · Y {hoveredRuler.position[1].toFixed(2)} · Z{' '}
+            物件座標 X {hoveredRuler.position[0].toFixed(2)} · Y {hoveredRuler.position[1].toFixed(2)} · Z{' '}
             {hoveredRuler.position[2].toFixed(2)}
           </div>
           <div className="ruler-badge__dims">
             距鏡頭 ΔX {hoveredRuler.cameraDelta[0].toFixed(2)}m · ΔY {hoveredRuler.cameraDelta[1].toFixed(2)}m · ΔZ{' '}
             {hoveredRuler.cameraDelta[2].toFixed(2)}m（直線 {hoveredRuler.cameraDistance.toFixed(2)}m）
+          </div>
+          <div className="ruler-badge__dims">
+            距金探子 ΔX {hoveredRuler.avatarDelta[0].toFixed(2)}m · ΔY {hoveredRuler.avatarDelta[1].toFixed(2)}m · ΔZ{' '}
+            {hoveredRuler.avatarDelta[2].toFixed(2)}m（直線 {hoveredRuler.avatarDistance.toFixed(2)}m）
+          </div>
+          <div className="ruler-badge__dims">
+            金探子座標 X {hoveredRuler.avatarPosition[0].toFixed(2)} · Y {hoveredRuler.avatarPosition[1].toFixed(2)} · Z{' '}
+            {hoveredRuler.avatarPosition[2].toFixed(2)}
           </div>
         </div>
       )}

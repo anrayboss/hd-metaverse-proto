@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { avatarState } from './avatarState';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 
 interface HoveredBox {
@@ -80,6 +81,14 @@ export function RulerOverlay() {
         Math.abs(centerVec.z - camera.position.z),
       ];
       const cameraDistance = centerVec.distanceTo(camera.position);
+      const av = avatarState.position;
+      const avatarPosition: [number, number, number] = [av.x, av.y, av.z];
+      const avatarDelta: [number, number, number] = [
+        Math.abs(centerVec.x - av.x),
+        Math.abs(centerVec.y - av.y),
+        Math.abs(centerVec.z - av.z),
+      ];
+      const avatarDistance = centerVec.distanceTo(av);
       setBoxState({
         center: pos,
         size: dims,
@@ -90,6 +99,9 @@ export function RulerOverlay() {
         position: pos,
         cameraDelta,
         cameraDistance,
+        avatarPosition,
+        avatarDelta,
+        avatarDistance,
         clientX: e.clientX,
         clientY: e.clientY,
       });
