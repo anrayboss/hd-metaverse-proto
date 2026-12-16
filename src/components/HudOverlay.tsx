@@ -2,9 +2,7 @@ import { useState } from 'react';
 import {
   CENTERS,
   GATE_BY_NUMBER,
-  MANDALA_GATES,
   QUADRANT_META,
-  RING_RADII,
 } from '../data/mandalaData';
 import { CITY_OPTIONS, DEFAULT_CITY } from '../data/cities';
 import { ENABLE_SUN_GUIDE, JourneyStage, useWorldStore } from '../store/useWorldStore';
@@ -28,17 +26,6 @@ const STAGE_STEPS = ENABLE_SUN_GUIDE
   ? ALL_STAGE_STEPS
   : ALL_STAGE_STEPS.filter((s) => s.id === 'intro' || s.id === 'free-roam');
 
-const STATIONS_IN = [
-  { r: RING_RADII.quadrant, label: '象限' },
-  { r: RING_RADII.gateNumber, label: '數字' },
-  { r: RING_RADII.centerBlock, label: '中心' },
-  { r: RING_RADII.godhead, label: '神格' },
-  { r: RING_RADII.zodiac, label: '星座' },
-  { r: RING_RADII.trigram, label: '八卦' },
-  { r: RING_RADII.codonToken, label: '密碼子環' },
-  { r: RING_RADII.physiology, label: '生理對應' },
-];
-
 export function HudOverlay() {
   const displayMode = useWorldStore((s) => s.displayMode);
   const setDisplayMode = useWorldStore((s) => s.setDisplayMode);
@@ -51,9 +38,6 @@ export function HudOverlay() {
   const selected = useWorldStore((s) => s.selected);
   const interiorSpace = useWorldStore((s) => s.interiorSpace);
   const showReceiptModal = useWorldStore((s) => s.showReceiptModal);
-  const activeCorridorIndex = useWorldStore((s) => s.activeCorridorIndex);
-  const corridorRadius = useWorldStore((s) => s.corridorRadius);
-  const corridorDirection = useWorldStore((s) => s.corridorDirection);
   const setStage = useWorldStore((s) => s.setStage);
   const nextStage = useWorldStore((s) => s.nextStage);
   const prevStage = useWorldStore((s) => s.prevStage);
@@ -64,9 +48,6 @@ export function HudOverlay() {
   const enterCorridorByGate = useWorldStore((s) => s.enterCorridorByGate);
   const enterCenterInterior = useWorldStore((s) => s.enterCenterInterior);
   const exitInteriorSpace = useWorldStore((s) => s.exitInteriorSpace);
-  const switchAdjacentCorridor = useWorldStore((s) => s.switchAdjacentCorridor);
-  const setCorridorRadius = useWorldStore((s) => s.setCorridorRadius);
-  const toggleCorridorDirection = useWorldStore((s) => s.toggleCorridorDirection);
   const clearSelection = useWorldStore((s) => s.clearSelection);
   const setShowReceiptModal = useWorldStore((s) => s.setShowReceiptModal);
 
@@ -154,16 +135,7 @@ export function HudOverlay() {
     }
     exitInteriorSpace();
   };
-  const activeCorridorGate = MANDALA_GATES[activeCorridorIndex];
   const inCorridor = stage === 'corridor' || stage === 'black-sun';
-
-  const orderedStations = corridorDirection === 'in' ? STATIONS_IN : [...STATIONS_IN].reverse();
-  const closestStation = STATIONS_IN.reduce((best, cur) =>
-    Math.abs(cur.r - corridorRadius) < Math.abs(best.r - corridorRadius) ? cur : best
-  );
-
-  const forwardSign = corridorDirection === 'in' ? -1 : 1;
-  const leftStep: -1 | 1 = corridorDirection === 'in' ? -1 : 1;
 
   return (
     <div className="hud-root">
@@ -386,80 +358,6 @@ export function HudOverlay() {
             </button>
             <button type="button" className="btn-primary" onClick={nextStage}>
               {stage === 'red-sun' ? '進入紅太陽走廊 (In) →' : '從黑太陽走廊走出 (Out) →'}
-            </button>
-          </div>
-        </section>
-      )}
-
-      {/* Stages 2 & 4：完整 1/64 閘門走廊（In / Out 雙向） */}
-      {displayMode === 'universe-3d' && inCorridor && (
-        <section className="guide-panel">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="guide-badge guide-badge--cyan">
-              Gate {activeCorridorGate.gate} 走廊｜
-              {corridorDirection === 'in' ? 'IN（外 → 人體圖）' : 'OUT（人體圖 → 外）'}
-            </span>
-            <button
-              type="button"
-              className="btn-ghost"
-              style={{ padding: '4px 10px', fontSize: 12 }}
-              onClick={toggleCorridorDirection}
-            >
-              🔄 切換 {corridorDirection === 'in' ? 'Out 反向' : 'In 進人體'} (R)
-            </button>
-          </div>
-
-          <h2>
-            Gate {activeCorridorGate.gate} · {activeCorridorGate.ichingName}
-          </h2>
-
-          {/* 8 站進度條（In 正序 / Out 逆序） */}
-          <div className="station-strip">
-            {orderedStations.map((st) => (
-              <button
-                key={st.label}
-                type="button"
-                className={`station-chip ${closestStation.label === st.label ? 'station-chip--active' : ''}`}
-                onClick={() => setCorridorRadius(st.r + (corridorDirection === 'in' ? 4.5 : -4.5))}
-              >
-                {st.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="corridor-pad" style={{ marginTop: 10 }}>
-            <button type="button" className="btn-ghost" onClick={() => switchAdjacentCorridor(leftStep)}>
-              ← 左鄰閘門
-            </button>
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => setCorridorRadius(corridorRadius + forwardSign * 6)}
-            >
-              ↑ 前進 (W)
-            </button>
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => setCorridorRadius(corridorRadius - forwardSign * 6)}
-            >
-              ↓ 後退 (S)
-            </button>
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => switchAdjacentCorridor((leftStep * -1) as -1 | 1)}
-            >
-              右鄰閘門 →
-            </button>
-          </div>
-
-          <div className="guide-actions" style={{ marginTop: 10 }}>
-            <button type="button" className="btn-ghost" onClick={() => setStage('free-roam')}>
-              回鳥瞰視角
-            </button>
-            <button type="button" className="btn-primary" onClick={nextStage}>
-              {stage === 'corridor' ? '進入中央人體圖 →' : '完成並切回鳥瞰探索 →'}
             </button>
           </div>
         </section>

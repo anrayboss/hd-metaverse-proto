@@ -616,18 +616,12 @@ function getSingleDnaBaseTexture(ch: string): THREE.CanvasTexture {
   return tex;
 }
 
-const FACE_CAM_WORLD_POS = new THREE.Vector3();
-
 /**
- * 計算物件水平面向鏡頭實際位置的 Y/Z 軸旋轉角（無論鏡頭旋轉或平移 WASD 皆即時跟隨面向鏡頭）
+ * 計算物件水平面向鏡頭視平面的 Y/Z 軸旋轉角：
+ * 統一對齊鏡頭水平右向量，避免鏡頭位於曼陀羅正上方或俯瞰移動時，
+ * 環上物件因徑向 atan2(dx, dz) 奇異點而 360° 亂轉或倒立。
  */
-function getFaceCameraHorizontalYaw(obj: THREE.Object3D, camera: THREE.Camera): number {
-  obj.getWorldPosition(FACE_CAM_WORLD_POS);
-  const dx = camera.position.x - FACE_CAM_WORLD_POS.x;
-  const dz = camera.position.z - FACE_CAM_WORLD_POS.z;
-  if (dx * dx + dz * dz > 0.25) {
-    return Math.atan2(dx, dz);
-  }
+function getFaceCameraHorizontalYaw(_obj: THREE.Object3D, camera: THREE.Camera): number {
   return getCameraHorizontalTextZRot(camera);
 }
 
@@ -686,18 +680,14 @@ function CameraFacingPlanetGlyph({
 }
 
 function getCameraHorizontalTextZRot(camera: THREE.Camera): number {
-  camera.getWorldDirection(CENTER_LABEL_CAM_FWD);
-  CENTER_LABEL_CAM_FWD.y = 0;
-  if (CENTER_LABEL_CAM_FWD.lengthSq() < 1e-4) {
-    CENTER_LABEL_CAM_FWD.set(0, 1, 0).applyQuaternion(camera.quaternion);
-    CENTER_LABEL_CAM_FWD.y = 0;
+  // 直接將鏡頭右向量 (1, 0, 0) 投影至水平面：即使鏡頭 90° 垂直俯瞰曼陀羅正上方，
+  // 右向量仍保持 100% 水平不退化為 0（零萬向鎖、零翻轉抖動）
+  CENTER_LABEL_CAM_RIGHT.set(1, 0, 0).applyQuaternion(camera.quaternion);
+  CENTER_LABEL_CAM_RIGHT.y = 0;
+  if (CENTER_LABEL_CAM_RIGHT.lengthSq() < 1e-6) {
+    return 0;
   }
-  if (CENTER_LABEL_CAM_FWD.lengthSq() < 1e-6) {
-    CENTER_LABEL_CAM_FWD.set(0, 0, -1);
-  } else {
-    CENTER_LABEL_CAM_FWD.normalize();
-  }
-  CENTER_LABEL_CAM_RIGHT.crossVectors(CENTER_LABEL_CAM_FWD, CENTER_LABEL_WORLD_UP).normalize();
+  CENTER_LABEL_CAM_RIGHT.normalize();
   return Math.atan2(-CENTER_LABEL_CAM_RIGHT.z, CENTER_LABEL_CAM_RIGHT.x);
 }
 

@@ -79,8 +79,6 @@ export function BasicMandala2D() {
   const planetToggles = useWorldStore((s) => s.planetToggles);
   const theme = useWorldStore((s) => s.theme);
   const config = useSceneConfigStore((s) => s.config);
-  const setDisplayMode = useWorldStore((s) => s.setDisplayMode);
-  const enterCorridorByGate = useWorldStore((s) => s.enterCorridorByGate);
 
   const isLight = theme === 'light';
   const strokeColor = isLight ? config.colorGridStroke : '#475569';
@@ -342,15 +340,8 @@ export function BasicMandala2D() {
           const numColor = isLight ? quadNumColor[gate.quadrant] : isActive ? '#fde68a' : '#cbd5e1';
 
           return (
-            <g
-              key={gate.gate}
-              className="mandala-gate-sector"
-              onClick={() => {
-                setDisplayMode('universe-3d');
-                enterCorridorByGate(gate.gate, 'in', 85);
-              }}
-            >
-              <title>{`Gate ${gate.gate} · ${gate.ichingName}（${gate.zodiac}）— 點擊進入 3D 走廊`}</title>
+            <g key={gate.gate} className="mandala-gate-sector">
+              <title>{`Gate ${gate.gate} · ${gate.ichingName}（${gate.zodiac}）`}</title>
 
               {/* 透明點擊扇形（涵蓋數字與最外圈卦象） */}
               <path

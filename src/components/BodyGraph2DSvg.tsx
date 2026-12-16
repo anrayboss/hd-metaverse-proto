@@ -61,7 +61,6 @@ export function BodyGraph2DSvg({ className = '' }: { className?: string }) {
   const config = useSceneConfigStore((s) => s.config);
   const setDisplayMode = useWorldStore((s) => s.setDisplayMode);
   const stepVariableDetailLevel = useWorldStore((s) => s.stepVariableDetailLevel);
-  const enterCorridorByGate = useWorldStore((s) => s.enterCorridorByGate);
   const enterCenterInterior = useWorldStore((s) => s.enterCenterInterior);
 
   useEffect(() => {
@@ -311,22 +310,9 @@ export function BodyGraph2DSvg({ className = '' }: { className?: string }) {
     while (el && el !== containerRef.current) {
       const id = el.id || '';
 
-      // 1. 點到閘門定義圈圈（含透穿的閘門數字）或閘門填色區塊 → 跳至 3D 閘門走廊
-      const gateCircleMatch = id.match(/^gate-circle-(\d+)$/);
-      if (gateCircleMatch) {
+      // 1. 2D 閘門點擊目前暫無互動（預留給未來 參-9 知識層互動聯動引擎），阻斷冒泡避免誤觸底層中心傳送
+      if (/^gate-circle-\d+$/.test(id) || /^gate-\d+-(design|personality)$/.test(id)) {
         e.stopPropagation();
-        const gateNum = Number(gateCircleMatch[1]);
-        setDisplayMode('universe-3d');
-        enterCorridorByGate(gateNum, 'in', 85);
-        return;
-      }
-
-      const gateFillMatch = id.match(/^gate-(\d+)-(design|personality)$/);
-      if (gateFillMatch) {
-        e.stopPropagation();
-        const gateNum = Number(gateFillMatch[1]);
-        setDisplayMode('universe-3d');
-        enterCorridorByGate(gateNum, 'in', 85);
         return;
       }
 
