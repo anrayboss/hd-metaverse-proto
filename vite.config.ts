@@ -43,13 +43,19 @@ function localJsonPersistencePlugin(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [react(), localJsonPersistencePlugin()],
-  optimizeDeps: {
-    exclude: ['swisseph-wasm'],
-  },
-  server: {
-    port: 5178,
-    strictPort: false,
-  },
+export default defineConfig(({ mode }) => {
+  const isPlayerMode = mode === 'player' || mode === 'production';
+  return {
+    plugins: isPlayerMode ? [react()] : [react(), localJsonPersistencePlugin()],
+    define: {
+      'import.meta.env.VITE_APP_MODE': JSON.stringify(isPlayerMode ? 'player' : 'dev'),
+    },
+    optimizeDeps: {
+      exclude: ['swisseph-wasm'],
+    },
+    server: {
+      port: isPlayerMode ? 5179 : 5178,
+      strictPort: false,
+    },
+  };
 });

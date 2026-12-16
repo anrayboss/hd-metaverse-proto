@@ -6,6 +6,7 @@ import {
   useSceneConfigStore,
 } from '../store/useSceneConfigStore';
 import { DisplayMode, useWorldStore } from '../store/useWorldStore';
+import { IS_DEV_SERVER } from '../utils/appMode';
 
 const DISPLAY_MODES: Array<{ id: DisplayMode; label: string; short: string }> = [
   { id: 'bodygraph-2d', label: '2D 本命圖', short: '2D 本命圖' },
@@ -890,7 +891,7 @@ export function SceneStudioPanel() {
 
             <DisplayModeDockPanel fontSize={studioFontSize} />
 
-            {import.meta.env.DEV && displayMode === 'universe-3d' && (
+            {IS_DEV_SERVER && displayMode === 'universe-3d' && (
               <div
                 ref={studioWrapRef}
                 className="studio-leva-dock__studio-wrap"
@@ -951,7 +952,7 @@ export function SceneStudioPanel() {
               </div>
             )}
 
-            {import.meta.env.DEV && (
+            {IS_DEV_SERVER && (
               <LevaPanel
                 store={paletteStore}
                 theme={levaTheme}

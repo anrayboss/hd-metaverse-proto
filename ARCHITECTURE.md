@@ -6,7 +6,8 @@
 
 - **建置與框架**：Vite 6 + React 18 + TypeScript 5
 - **3D 渲染引擎**：Three.js (`0.170`) + React Three Fiber (`@react-three/fiber`) + `@react-three/drei`
-- **狀態管理與調參**：Zustand 5 + Leva (`SceneStudioPanel`)
+- **狀態管理與調參**：Zustand 5 + Leva (`SceneStudioPanel`) + `r3f-perf`（開發者 server 專屬效能監控）
+- **執行環境切分**：開發者 server（`npm run dev` / `dev:dev`，`:5178`）與玩家 server（`npm run dev:player`，`:5179` / `npm run build`）透過 `src/utils/appMode.ts` 隔離開發工具
 - **星曆與人類設計計算**：`swisseph-wasm`（純前端 WASM，後續規劃去 GPL 化）
 - **資料與驗證**：靜態 JSON/TS 字典 + `npm run verify`（`scripts/verify-data.mjs`、`scripts/verify-chart.mjs`）
 
@@ -29,6 +30,7 @@ flowchart TB
         MODAL["InfoModal.tsx<br/>閘門與通道卡片"]
         IDLE["IdleCinematicOverlay.tsx<br/>待機電影模式"]
         STUDIO["SceneStudioPanel.tsx<br/>Leva 創作者即時調參"]
+        DEVHUD["DevPerfHud.tsx<br/>開發者 FPS/DC/Tris/FoV/座標 HUD"]
         FLAT --> BG2D
         FLAT --> BM2D
         FLAT --> RES
@@ -46,6 +48,7 @@ flowchart TB
         NEU["NeutrinoField.tsx<br/>微中子粒子場"]
         MAP["WorldMapPreview3D.tsx<br/>世界地圖預覽"]
         RULER["RulerOverlay.tsx<br/>Shift+R 3D 尺規"]
+        PERF["DevPerfMonitor.tsx<br/>r3f-perf 與 3D 指標採樣"]
 
         UNI --> MANDALA
         UNI --> BG3D
@@ -55,6 +58,7 @@ flowchart TB
         UNI --> NEU
         UNI --> MAP
         UNI --> RULER
+        UNI --> PERF
         BG3D <--> PHYS
         AVATAR <--> AVSTATE
         CAM <--> AVSTATE
@@ -127,8 +131,9 @@ flowchart TB
 |  - InfoModal.tsx (閘門/通道卡片)       |   |    ├─ PlayerAvatar.tsx + avatarState  |
 |  - IdleCinematicOverlay.tsx (待機電影) |   |    ├─ CameraRig.tsx (鏡頭/移動/碰撞)  |
 |  - SceneStudioPanel.tsx (Leva 調參)    |   |    ├─ NeutrinoField.tsx (微中子場)    |
-+-------------------+--------------------+   |    ├─ WorldMapPreview3D.tsx (地圖預覽)|
-                    |                        |    └─ RulerOverlay.tsx (Shift+R 尺規) |
+|  - DevPerfHud.tsx (DEV 效能/座標 HUD)  |   |    ├─ WorldMapPreview3D.tsx (地圖預覽)|
++-------------------+--------------------+   |    ├─ RulerOverlay.tsx (Shift+R 尺規) |
+                    |                        |    └─ DevPerfMonitor.tsx (r3f-perf)   |
                     |                        +-------------------+------------------+
                     |                                            |
                     +---------------------+----------------------+
@@ -185,8 +190,9 @@ flowchart LR
 | `src/App.tsx` | 應用外殼，統籌 2D（`FlatChartStage`）與 3D（`UniverseScene`）視圖切換、HUD、Modal 與 Leva 面板掛載 |
 | `src/engine/` | 純前端星曆與人類設計核心演算法（`ephemeris.ts`、`hdCalculator.ts`、`hdChart.ts`）與本機紀錄存取（`chartRecords.ts`） |
 | `src/store/` | Zustand 狀態中心：`useWorldStore.ts` 管理星盤與互動狀態；`useSceneConfigStore.ts` 管理可調參數並對接 `sceneConfig.json` |
-| `src/world/` | Three.js / R3F 3D 場景：終極曼陀羅、巨觀九中心／36 通道物理空間（`bodyGraphPhysics.ts`）、64 閘門走廊、金探子角色、鏡頭控制器、微中子場與尺規 |
-| `src/components/` | 2D 平面人體圖、基礎曼陀羅、星盤結果清單、3D HUD（含空間快捷傳送）、閘門／通道資訊卡、電影待機覆蓋層與 Leva 調參面板 |
+| `src/utils/appMode.ts` | 切分開發者 server（`:5178`）與玩家 server（`:5179`）執行模式，並提供零重繪效能指標匯流排 |
+| `src/world/` | Three.js / R3F 3D 場景：終極曼陀羅、巨觀九中心／36 通道物理空間（`bodyGraphPhysics.ts`）、64 閘門走廊、金探子角色、鏡頭控制器、微中子場、尺規與 `DevPerfMonitor`（`r3f-perf`） |
+| `src/components/` | 2D 平面人體圖、基礎曼陀羅、星盤結果清單、3D HUD（含空間快捷傳送）、閘門／通道資訊卡、電影待機覆蓋層、Leva 調參面板與 `DevPerfHud` |
 | `src/data/` | 曼陀羅結構常數、離線城市時區、輪迴交叉名稱、術語與通道字典、預設場景參數 JSON |
 | `public/` | 3D 人體圖模型（`models/bodygraph.glb`）與 2D 向量底圖（`assets/body-graph.svg`） |
 | `scripts/` | CI / 本機驗證腳本（`npm run verify`），檢查字典完整性與星盤計算正確性 |

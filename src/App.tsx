@@ -4,6 +4,8 @@ import { FlatChartStage } from './components/FlatChartStage';
 import { HudOverlay } from './components/HudOverlay';
 import { SceneStudioPanel } from './components/SceneStudioPanel';
 import { IdleCinematicOverlay } from './components/IdleCinematicOverlay';
+import { DevPerfHud } from './components/DevPerfHud';
+import { IS_DEV_SERVER } from './utils/appMode';
 import { useWorldStore } from './store/useWorldStore';
 import { useSceneConfigStore } from './store/useSceneConfigStore';
 
@@ -27,6 +29,7 @@ export function App() {
       {displayMode === 'universe-3d' ? <UniverseScene /> : <FlatChartStage />}
       <HudOverlay />
       <SceneStudioPanel />
+      {IS_DEV_SERVER && <DevPerfHud />}
       <IdleCinematicOverlay />
     </main>
   );

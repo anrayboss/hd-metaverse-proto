@@ -6,7 +6,9 @@ import { BodyGraph3D } from './BodyGraph3D';
 import { CameraRig } from './CameraRig';
 import { PlayerAvatar } from './PlayerAvatar';
 import { RulerOverlay } from './RulerOverlay';
+import { DevPerfMonitor } from './DevPerfMonitor';
 import { getMandalaCenterZ, WorldMapPreview3D } from './WorldMapPreview3D';
+import { IS_DEV_SERVER } from '../utils/appMode';
 import { useWorldStore } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 
@@ -54,7 +56,8 @@ export function UniverseScene() {
         </group>
 
         <PlayerAvatar />
-        <RulerOverlay />
+        {IS_DEV_SERVER && <RulerOverlay />}
+        {IS_DEV_SERVER && <DevPerfMonitor />}
         <CameraRig />
       </Canvas>
     </div>
