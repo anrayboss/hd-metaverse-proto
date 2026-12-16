@@ -287,7 +287,8 @@ export const useWorldStore = create<WorldState>((set, get) => ({
     set((s) => ({
       displayMode,
       isIdleCinematic: displayMode === 'universe-3d' ? s.isIdleCinematic : false,
-      showChartDrawer: displayMode === 'universe-3d' ? s.showChartDrawer : true,
+      // 三種視角切換時右側資訊卡一律預設收合，保持畫面乾淨
+      showChartDrawer: false,
     })),
 
   stepDisplayMode: (delta) => {

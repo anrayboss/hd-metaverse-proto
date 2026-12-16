@@ -216,6 +216,7 @@ function ChannelConduit({
   endNormal = null,
   activeA,
   activeB,
+  flowReversed = false,
   isLight,
   isInInterior,
   isActiveInteriorChannel,
@@ -230,6 +231,7 @@ function ChannelConduit({
   endNormal?: THREE.Vector3 | null;
   activeA: boolean;
   activeB: boolean;
+  flowReversed?: boolean;
   isLight: boolean;
   isInInterior: boolean;
   isActiveInteriorChannel: boolean;
@@ -272,18 +274,16 @@ function ChannelConduit({
   }, [geomA, geomB]);
 
   useFrame((state) => {
-    if (!pulseRef.current || !hasAnyActive) return;
-    const speed = bothActive ? config.channelPulseSpeed : config.channelPulseSpeed * 0.72;
+    if (!pulseRef.current) return;
+    const speed = bothActive
+      ? config.channelPulseSpeed
+      : hasAnyActive
+        ? config.channelPulseSpeed * 0.78
+        : config.channelPulseSpeed * 0.55;
     const phase = (state.clock.elapsedTime * speed + (gates[0] % 7) * 0.13) % 1;
-    if (bothActive) {
-      pulseRef.current.position.copy(startPt).addScaledVector(dir, phase * length);
-    } else if (activeA) {
-      // 僅 Gate A 有定義（尚未形成完整通道）：光點流經 Gate A 所屬半段
-      pulseRef.current.position.copy(startPt).addScaledVector(dir, phase * 0.5 * length);
-    } else {
-      // 僅 Gate B 有定義（尚未形成完整通道）：光點流經 Gate B 所屬半段
-      pulseRef.current.position.copy(startPt).addScaledVector(dir, (1 - phase * 0.5) * length);
-    }
+    // 一律依照通道字典.md 的單向能量流方向移動（不論是否定義）
+    const t = flowReversed ? 1 - phase : phase;
+    pulseRef.current.position.copy(startPt).addScaledVector(dir, t * length);
   });
 
   return (
@@ -334,29 +334,37 @@ function ChannelConduit({
         />
       </mesh>
 
-      {/* 能量微中子光點：流經所有有定義的閘門（完整通道走全程、單邊定義閘門走該閘門半段） */}
-      {hasAnyActive && (
-        <mesh ref={pulseRef}>
-          <sphereGeometry
-            args={[
-              isInInterior
-                ? config.channelPulseSize * 0.35
-                : bothActive
-                  ? config.channelPulseSize
-                  : config.channelPulseSize * 0.8,
-              12,
-              12,
-            ]}
-          />
-          <meshStandardMaterial
-            color={bothActive ? '#fef08a' : '#fde68a'}
-            emissive="#f59e0b"
-            emissiveIntensity={bothActive ? 1.8 : 1.35}
-            transparent
-            opacity={bothActive ? 0.95 : 0.88}
-          />
-        </mesh>
-      )}
+      {/* 能量微中子光點：全通道（不論有無定義）皆依通道字典.md 方向流動，未定義以柔和微光呈現 */}
+      <mesh ref={pulseRef}>
+        <sphereGeometry
+          args={[
+            isInInterior
+              ? config.channelPulseSize * (hasAnyActive ? 0.35 : 0.25)
+              : bothActive
+                ? config.channelPulseSize
+                : hasAnyActive
+                  ? config.channelPulseSize * 0.82
+                  : config.channelPulseSize * 0.62,
+            12,
+            12,
+          ]}
+        />
+        <meshStandardMaterial
+          color={
+            bothActive
+              ? '#fef08a'
+              : hasAnyActive
+                ? '#fde68a'
+                : isLight
+                  ? '#cbd5e1'
+                  : '#94a3b8'
+          }
+          emissive={hasAnyActive ? '#f59e0b' : '#94a3b8'}
+          emissiveIntensity={bothActive ? 1.8 : hasAnyActive ? 1.35 : 0.45}
+          transparent
+          opacity={bothActive ? 0.95 : hasAnyActive ? 0.88 : 0.5}
+        />
+      </mesh>
     </group>
   );
 }
@@ -1219,6 +1227,7 @@ function SplineAtriumBodyGraph({
       endCenterId: CenterId | null;
       activeA: boolean;
       activeB: boolean;
+      flowReversed?: boolean;
       cards?: ChannelCardItem[];
       sourceGate?: number;
       wallGateNum?: number;
@@ -1236,6 +1245,8 @@ function SplineAtriumBodyGraph({
         endCenterId: null,
         activeA: is20,
         activeB: is20,
+        // 通道字典方向：10/34/57 → 20，故由 J10 流向 Gate 20
+        flowReversed: true,
         cards: buildGateCards(20),
         sourceGate: 20,
         wallGateNum: 20,
@@ -1271,6 +1282,8 @@ function SplineAtriumBodyGraph({
         // 上半段靠近 J10（20 / 10），下半段靠近 J34（57 / 34）
         activeA: is20 || is10,
         activeB: is57 || is34,
+        // 通道字典方向：57/34 → 20/10，故由 J34 流向 J10
+        flowReversed: true,
       },
       {
         id: 'seg-34',
@@ -1702,6 +1715,7 @@ function SplineAtriumBodyGraph({
           endNormal={seg.endNormal}
           activeA={seg.activeA}
           activeB={seg.activeB}
+          flowReversed={seg.flowReversed}
           isLight={isLight}
           isInInterior={isInInterior}
           isActiveInteriorChannel={isInInterior && interiorChannelId === seg.id}
