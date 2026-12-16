@@ -30,6 +30,11 @@ export interface DevPerfSnapshot {
   modeLabel: string;
 }
 
+export interface PanelPos {
+  x: number;
+  y: number;
+}
+
 /**
  * 零 React 重繪的高頻監控資料匯流排（由 3D DevPerfMonitor 或 2D rAF 寫入，DevPerfHud 低頻輪詢讀取）
  */
@@ -48,6 +53,23 @@ export const devPerfMetrics: DevPerfSnapshot = {
   modeLabel: '3D',
 };
 
+const R3F_POS_STORAGE_KEY = 'hd_r3f_perf_pos_v1';
+export const DEFAULT_R3F_POS: PanelPos = { x: 14, y: 96 };
+
+function loadR3fPos(): PanelPos {
+  try {
+    const raw = window.localStorage.getItem(R3F_POS_STORAGE_KEY);
+    if (!raw) return DEFAULT_R3F_POS;
+    const parsed = JSON.parse(raw) as Partial<PanelPos>;
+    if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+      return { x: parsed.x, y: parsed.y };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_R3F_POS;
+}
+
 const r3fPerfListeners = new Set<(enabled: boolean) => void>();
 let r3fPerfEnabled = false;
 
@@ -65,5 +87,41 @@ export function subscribeR3fPerf(fn: (enabled: boolean) => void): () => void {
   r3fPerfListeners.add(fn);
   return () => {
     r3fPerfListeners.delete(fn);
+  };
+}
+
+const r3fPosListeners = new Set<(pos: PanelPos) => void>();
+let r3fPerfPos: PanelPos = typeof window !== 'undefined' ? loadR3fPos() : DEFAULT_R3F_POS;
+
+export function getR3fPerfPos(): PanelPos {
+  return r3fPerfPos;
+}
+
+export function setR3fPerfPos(next: PanelPos, persist = false): void {
+  r3fPerfPos = next;
+  if (persist) {
+    try {
+      window.localStorage.setItem(R3F_POS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  r3fPosListeners.forEach((fn) => fn(next));
+}
+
+export function resetR3fPerfPos(): void {
+  r3fPerfPos = DEFAULT_R3F_POS;
+  try {
+    window.localStorage.removeItem(R3F_POS_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+  r3fPosListeners.forEach((fn) => fn(DEFAULT_R3F_POS));
+}
+
+export function subscribeR3fPerfPos(fn: (pos: PanelPos) => void): () => void {
+  r3fPosListeners.add(fn);
+  return () => {
+    r3fPosListeners.delete(fn);
   };
 }

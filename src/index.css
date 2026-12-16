@@ -2054,31 +2054,40 @@ body,
 }
 
 
-/* 開發者常駐效能與定位監控 HUD（僅於開發者 server 顯示） */
+/* 開發者常駐效能與定位監控方框（寬:高 ≈ 4:3，僅於開發者 server 顯示） */
 .dev-perf-hud {
   position: fixed;
-  bottom: 12px;
+  bottom: 14px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 9500;
+  width: 296px;
+  min-height: 196px;
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  flex-direction: column;
+  justify-content: space-between;
   gap: 8px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.82);
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.86);
   color: #e2e8f0;
   border: 1px solid rgba(148, 163, 184, 0.28);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(12px);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 11.5px;
-  line-height: 1.2;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
   pointer-events: auto;
   user-select: none;
   max-width: calc(100vw - 24px);
+}
+
+.dev-perf-hud__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .dev-perf-hud__badge {
@@ -2086,35 +2095,103 @@ body,
   color: #fbbf24;
   border: 1px solid rgba(245, 158, 11, 0.45);
   border-radius: 999px;
-  padding: 2px 7px;
+  padding: 2px 8px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
 
-.dev-perf-hud__item {
-  color: #cbd5e1;
-  white-space: nowrap;
+.dev-perf-hud__metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
 }
 
-.dev-perf-hud__item b {
+.dev-perf-hud__cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 7px 4px;
+  border-radius: 9px;
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.dev-perf-hud__label {
+  font-size: 10px;
+  color: #94a3b8;
+  letter-spacing: 0.04em;
+}
+
+.dev-perf-hud__val {
+  font-size: 13px;
+  color: #f8fafc;
+  font-weight: 700;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+}
+
+.dev-perf-hud__sub {
+  font-size: 9.5px;
+  font-weight: 500;
+  color: #94a3b8;
+  margin-top: 1px;
+}
+
+.dev-perf-hud__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: rgba(30, 41, 59, 0.56);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.dev-perf-hud__row-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  min-width: 28px;
+}
+
+.dev-perf-hud__row-vals {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: #cbd5e1;
+}
+
+.dev-perf-hud__row-vals b {
   color: #f8fafc;
   font-weight: 700;
 }
 
+.dev-perf-hud__muted {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.dev-perf-hud__item--ok .dev-perf-hud__val,
 .dev-perf-hud__item--ok b {
   color: #4ade80;
 }
 
+.dev-perf-hud__item--warn .dev-perf-hud__val,
 .dev-perf-hud__item--warn b {
   color: #facc15;
 }
 
+.dev-perf-hud__item--bad .dev-perf-hud__val,
 .dev-perf-hud__item--bad b {
   color: #f87171;
-}
-
-.dev-perf-hud__coords {
-  opacity: 0.92;
 }
 
 .dev-perf-hud__btn {
@@ -2138,6 +2215,72 @@ body,
   background: rgba(245, 158, 11, 0.25);
   border-color: #fbbf24;
   color: #fde68a;
+}
+
+/* r3f-perf 動態圖附掛拖曳標頭與白話數值圖例 */
+.dev-r3f-handle {
+  position: fixed;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px 8px 0 0;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-bottom: none;
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  user-select: none;
+  cursor: grab;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.3);
+}
+
+.dev-r3f-handle--dragging {
+  cursor: grabbing;
+  border-color: rgba(251, 191, 36, 0.85);
+}
+
+.dev-r3f-handle__drag {
+  font-weight: 700;
+  color: #fbbf24;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.dev-r3f-handle__legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dev-r3f-handle__pill {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(51, 65, 85, 0.75);
+  color: #cbd5e1;
+  font-size: 10px;
+}
+
+.dev-r3f-handle__pill:hover {
+  background: rgba(245, 158, 11, 0.25);
+  color: #fef08a;
+}
+
+.dev-r3f-handle__close {
+  margin-left: 2px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0 3px;
+}
+
+.dev-r3f-handle__close:hover {
+  color: #f87171;
 }
 
 /* 開發者 HUD 即時上彈說明 Tooltip（零延遲顯示全名與白話涵義） */
