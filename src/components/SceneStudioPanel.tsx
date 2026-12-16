@@ -282,6 +282,7 @@ export function SceneStudioPanel() {
   const toggleWorldMapPreview = useSceneConfigStore((s) => s.toggleWorldMapPreview);
   const hoveredRuler = useSceneConfigStore((s) => s.hoveredRuler);
   const saveToLocalFile = useSceneConfigStore((s) => s.saveToLocalFile);
+  const resetPalette = useSceneConfigStore((s) => s.resetPalette);
   const saveStatus = useSceneConfigStore((s) => s.saveStatus);
   const studioFontSize = useSceneConfigStore((s) => s.config.studioFontSize);
   const studioFolderOrder = useSceneConfigStore((s) => s.config.studioFolderOrder);
@@ -952,7 +953,32 @@ export function SceneStudioPanel() {
               </div>
             )}
 
-            {IS_DEV_SERVER && (
+            {/* 全站調色盤：開發者與玩家服皆開放（玩家服自動存本機 localStorage，日後接資料庫） */}
+            <div className="studio-leva-wrap">
+              {activeLevaPanel === 'palette' && (
+                <div
+                  className="studio-pinned-bar"
+                  style={{ fontSize: `${Math.max(11, studioFontSize)}px` }}
+                >
+                  <button
+                    type="button"
+                    className="studio-pinned-bar__btn studio-pinned-bar__btn--reset"
+                    style={{ width: '100%' }}
+                    onClick={() => {
+                      resetPalette();
+                      const defaults: Record<string, string> = {};
+                      for (const [k, v] of Object.entries(useSceneConfigStore.getState().config)) {
+                        if (k.startsWith('color') && typeof v === 'string') {
+                          defaults[k] = v;
+                        }
+                      }
+                      setPalette(defaults);
+                    }}
+                  >
+                    ↩️ 重設調色盤（{IS_DEV_SERVER ? '還原預設' : '清除本機配色'}）
+                  </button>
+                </div>
+              )}
               <LevaPanel
                 store={paletteStore}
                 theme={levaTheme}
@@ -962,9 +988,13 @@ export function SceneStudioPanel() {
                   onChange: (c) => setActiveLevaPanel(c ? null : 'palette'),
                 }}
                 neverHide
-                titleBar={{ title: '🎨 全站調色盤 (2D / 3D)', drag: false, filter: true }}
+                titleBar={{
+                  title: IS_DEV_SERVER ? '🎨 全站調色盤 (2D / 3D)' : '🎨 自訂配色 (本機記憶)',
+                  drag: false,
+                  filter: true,
+                }}
               />
-            )}
+            </div>
 
             {/* 原左下操作提示（與人體圖內部退出鈕） */}
             {displayMode === 'universe-3d' && (

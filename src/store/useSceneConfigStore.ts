@@ -1,5 +1,48 @@
 import { create } from 'zustand';
 import initialConfig from '../data/sceneConfig.json';
+import { IS_DEV_SERVER } from '../utils/appMode';
+
+const PLAYER_PALETTE_STORAGE_KEY = 'hd_user_palette_v1';
+
+function extractPaletteColors(cfg: Partial<SceneConfig>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(cfg)) {
+    if (k.startsWith('color') && typeof v === 'string') {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function loadPlayerPalette(): Partial<SceneConfig> {
+  if (IS_DEV_SERVER || typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(PLAYER_PALETTE_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const valid: Partial<SceneConfig> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (k.startsWith('color') && typeof v === 'string') {
+        (valid as Record<string, string>)[k] = v;
+      }
+    }
+    return valid;
+  } catch {
+    return {};
+  }
+}
+
+function savePlayerPalette(cfg: SceneConfig): void {
+  if (IS_DEV_SERVER || typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      PLAYER_PALETTE_STORAGE_KEY,
+      JSON.stringify(extractPaletteColors(cfg))
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export interface SceneConfig {
   // 地板與曼陀羅
@@ -158,6 +201,7 @@ interface SceneConfigState {
   setIsDraggingGateDigit: (dragging: boolean) => void;
   setGateDigitOffset: (gateNum: number, dx: number, dz: number) => void;
   resetGateDigitOffsets: () => void;
+  resetPalette: () => void;
   resetConfig: () => void;
   saveToLocalFile: () => Promise<void>;
 }
@@ -187,9 +231,12 @@ export const DEFAULT_SCENE_CONFIG: SceneConfig = {
     : [],
 };
 
+const initialPlayerPalette = loadPlayerPalette();
+
 export const useSceneConfigStore = create<SceneConfigState>((set, get) => ({
   config: {
     ...DEFAULT_SCENE_CONFIG,
+    ...initialPlayerPalette,
     gateDigitOffsets: { ...DEFAULT_SCENE_CONFIG.gateDigitOffsets },
     studioFolderOrder: [...DEFAULT_SCENE_CONFIG.studioFolderOrder],
     paletteFolderOrder: [...DEFAULT_SCENE_CONFIG.paletteFolderOrder],
@@ -208,9 +255,27 @@ export const useSceneConfigStore = create<SceneConfigState>((set, get) => ({
   saveStatus: '',
 
   setConfig: (partial) =>
-    set((state) => ({
-      config: { ...state.config, ...partial },
-    })),
+    set((state) => {
+      const nextConfig = { ...state.config, ...partial };
+      if (!IS_DEV_SERVER && Object.keys(partial).some((k) => k.startsWith('color'))) {
+        savePlayerPalette(nextConfig);
+      }
+      return { config: nextConfig };
+    }),
+
+  resetPalette: () =>
+    set((state) => {
+      const defaults = extractPaletteColors(DEFAULT_SCENE_CONFIG);
+      const nextConfig = { ...state.config, ...defaults } as SceneConfig;
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.removeItem(PLAYER_PALETTE_STORAGE_KEY);
+        } catch {
+          // ignore
+        }
+      }
+      return { config: nextConfig, saveStatus: '已重設調色盤為預設值' };
+    }),
 
   setShowRuler: (showRuler) => set({ showRuler, hoveredRuler: showRuler ? get().hoveredRuler : null }),
 
