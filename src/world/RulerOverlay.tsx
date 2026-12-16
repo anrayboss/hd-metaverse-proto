@@ -74,6 +74,12 @@ export function RulerOverlay() {
 
       const dims: [number, number, number] = [sizeVec.x, sizeVec.y, sizeVec.z];
       const pos: [number, number, number] = [centerVec.x, centerVec.y, centerVec.z];
+      const cameraDelta: [number, number, number] = [
+        Math.abs(centerVec.x - camera.position.x),
+        Math.abs(centerVec.y - camera.position.y),
+        Math.abs(centerVec.z - camera.position.z),
+      ];
+      const cameraDistance = centerVec.distanceTo(camera.position);
       setBoxState({
         center: pos,
         size: dims,
@@ -82,6 +88,8 @@ export function RulerOverlay() {
         name: found.name || found.parent?.name || '3D 物件',
         size: dims,
         position: pos,
+        cameraDelta,
+        cameraDistance,
         clientX: e.clientX,
         clientY: e.clientY,
       });

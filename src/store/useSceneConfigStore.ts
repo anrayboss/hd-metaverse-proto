@@ -126,6 +126,10 @@ export interface HoveredRulerInfo {
   name: string;
   size: [number, number, number];
   position: [number, number, number];
+  /** 鏡頭與物件中心之三軸絕對距離 [ΔX, ΔY, ΔZ]（公尺） */
+  cameraDelta: [number, number, number];
+  /** 鏡頭與物件中心之直線距離（公尺） */
+  cameraDistance: number;
   clientX: number;
   clientY: number;
 }

@@ -2139,3 +2139,44 @@ body,
   border-color: #fbbf24;
   color: #fde68a;
 }
+
+/* 開發者 HUD 即時上彈說明 Tooltip（零延遲顯示全名與白話涵義） */
+.dev-perf-hud__tip {
+  position: relative;
+  cursor: help;
+}
+
+.dev-perf-hud__btn.dev-perf-hud__tip {
+  cursor: pointer;
+}
+
+.dev-perf-hud__tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%) translateY(4px);
+  width: max-content;
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.96);
+  color: #f8fafc;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  font-family: 'Noto Sans TC', system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: normal;
+  text-align: left;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+  z-index: 9999;
+}
+
+.dev-perf-hud__tip:hover::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}

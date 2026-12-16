@@ -17,7 +17,8 @@ function formatTriangles(tris: number): string {
 
 /**
  * 開發者常駐效能與定位監控條（僅於開發者 server 顯示；玩家 server 完全不掛載）
- * 顯示：FPS、Draw Calls、Tris、FoV / 縮放%、鏡頭與角色座標 (x, y, z)，並可一鍵切換 r3f-perf 進階面板
+ * 顯示：FPS、Draw Calls、Tris、FoV / 縮放%、鏡頭與角色座標 (X/Y/Z)，
+ * 滑鼠 hover 任一數值即可查看全名與白話涵義，並可一鍵切換 r3f-perf 進階面板
  */
 export function DevPerfHud() {
   const displayMode = useWorldStore((s) => s.displayMode);
@@ -68,34 +69,63 @@ export function DevPerfHud() {
 
   return (
     <div className="dev-perf-hud" role="status" aria-label="開發者效能與定位監控">
-      <span className="dev-perf-hud__badge">DEV · {is3D ? '3D' : snap.modeLabel}</span>
+      <span
+        className="dev-perf-hud__badge dev-perf-hud__tip"
+        data-tip="開發者 Server（:5178）：含調參、尺規與效能監控；想看純淨玩家畫面請跑 npm run dev:player（:5179）"
+      >
+        DEV · {is3D ? '3D' : snap.modeLabel}
+      </span>
 
-      <span className={`dev-perf-hud__item dev-perf-hud__item--${fpsTone}`}>
+      <span
+        className={`dev-perf-hud__item dev-perf-hud__item--${fpsTone} dev-perf-hud__tip`}
+        data-tip="FPS（Frames Per Second，每秒影格數）：畫面流暢度。綠 ≥50 順暢、黃 30–49 微卡、紅 <30 明顯卡頓"
+      >
         FPS <b>{snap.fps}</b>
       </span>
 
       {is3D && (
         <>
-          <span className={`dev-perf-hud__item dev-perf-hud__item--${dcTone}`}>
+          <span
+            className={`dev-perf-hud__item dev-perf-hud__item--${dcTone} dev-perf-hud__tip`}
+            data-tip="DC（Draw Calls，繪製呼叫次數）：CPU 每幀送給 GPU 的繪圖指令數，越低越順。綠 ≤120 優秀、黃 121–400 偏高、紅 >400 過載（手機易卡）"
+          >
             DC <b>{snap.drawCalls}</b>
           </span>
-          <span className="dev-perf-hud__item">
+          <span
+            className="dev-perf-hud__item dev-perf-hud__tip"
+            data-tip="Tris（Triangles，三角面數）：GPU 每幀正在繪製的 3D 三角形總數，越高越吃顯卡算力"
+          >
             Tris <b>{formatTriangles(snap.triangles)}</b>
           </span>
-          <span className="dev-perf-hud__item">
+          <span
+            className="dev-perf-hud__item dev-perf-hud__tip"
+            data-tip="FoV（Field of View，視野角度）與相對鳥瞰基準縮放%：角度越小越像望遠鏡拉近、越大越廣角"
+          >
             FoV <b>{snap.fov.toFixed(0)}°</b> ({snap.zoomPct}%)
           </span>
-          <span className="dev-perf-hud__item dev-perf-hud__coords" title="鏡頭座標 (X, Y, Z)">
-            Cam <b>{snap.camX.toFixed(1)}, {snap.camY.toFixed(1)}, {snap.camZ.toFixed(1)}</b>
+          <span
+            className="dev-perf-hud__item dev-perf-hud__coords dev-perf-hud__tip"
+            data-tip="Cam（Camera Position，鏡頭世界座標，單位：公尺）：X=左右、Y=高度、Z=前後"
+          >
+            Cam{' '}
+            <b>
+              X {snap.camX.toFixed(1)} · Y {snap.camY.toFixed(1)} · Z {snap.camZ.toFixed(1)}
+            </b>
           </span>
-          <span className="dev-perf-hud__item dev-perf-hud__coords" title="金探子座標 (X, Y, Z)">
-            Pos <b>{snap.posX.toFixed(1)}, {snap.posY.toFixed(1)}, {snap.posZ.toFixed(1)}</b>
+          <span
+            className="dev-perf-hud__item dev-perf-hud__coords dev-perf-hud__tip"
+            data-tip="Pos（Player Avatar Position，金探子世界座標，單位：公尺）：X=左右、Y=高度、Z=前後"
+          >
+            Pos{' '}
+            <b>
+              X {snap.posX.toFixed(1)} · Y {snap.posY.toFixed(1)} · Z {snap.posZ.toFixed(1)}
+            </b>
           </span>
           <button
             type="button"
-            className={`dev-perf-hud__btn ${r3fPerfOn ? 'dev-perf-hud__btn--active' : ''}`}
+            className={`dev-perf-hud__btn dev-perf-hud__tip ${r3fPerfOn ? 'dev-perf-hud__btn--active' : ''}`}
+            data-tip="r3f-perf：展開／收合進階 GPU/CPU 耗時、幾何體與貼圖記憶體即時圖表"
             onClick={() => setR3fPerfEnabled(!r3fPerfOn)}
-            title="切換 r3f-perf 進階 GPU/CPU 圖表"
           >
             📊 r3f-perf
           </button>
