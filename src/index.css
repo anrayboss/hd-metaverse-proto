@@ -2180,3 +2180,24 @@ body,
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
+
+/* 長按拖曳解鎖回饋與頂部位置時 Tooltip 改往下彈 */
+.dev-perf-hud--dragging {
+  cursor: grabbing;
+  border-color: rgba(251, 191, 36, 0.85);
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.28), 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+.dev-perf-hud--dragging .dev-perf-hud__tip::after {
+  opacity: 0 !important;
+}
+
+.dev-perf-hud--top .dev-perf-hud__tip::after {
+  bottom: auto;
+  top: calc(100% + 10px);
+  transform: translateX(-50%) translateY(-4px);
+}
+
+.dev-perf-hud--top .dev-perf-hud__tip:hover::after {
+  transform: translateX(-50%) translateY(0);
+}
