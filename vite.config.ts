@@ -56,6 +56,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port: isPlayerMode ? 5179 : 5178,
       strictPort: false,
+      allowedHosts: ['.trycloudflare.com'],
     },
   };
 });
