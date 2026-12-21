@@ -100,6 +100,7 @@ export function ChartResultPanel({
           const item = sideData[body];
           if (!item) return null;
           const fixSym = getFixingSymbol(item.fixingState);
+          const isDesignAngle = sideClass.includes('design') && isAngleBody(body);
           const isOverlayOnly =
             body === 'Lilith' ||
             isAngleBody(body) ||
@@ -109,8 +110,8 @@ export function ChartResultPanel({
               key={`${sideClass}-${body}`}
               type="button"
               className="hd-planet-row"
-              style={isOverlayOnly ? { opacity: 0.72 } : undefined}
-              title={`${PLANET_LABELS_ZH[body]}｜Gate ${item.gate}.${item.line}（C${item.color} T${item.tone} B${item.base}）${isOverlayOnly ? '｜僅標示星體環與爻線，不參與人體圖' : ''}｜點擊進入走廊`}
+              style={isOverlayOnly ? { opacity: isDesignAngle ? 0.58 : 0.72 } : undefined}
+              title={`${PLANET_LABELS_ZH[body]}｜Gate ${item.gate}.${item.line}（C${item.color} T${item.tone} B${item.base}）${isDesignAngle ? '｜占星盤不使用出生前 88°，無意識側僅供參考（曼陀羅僅顯示意識側）' : isOverlayOnly ? '｜僅標示星體環與爻線，不參與人體圖' : ''}｜點擊進入走廊`}
               onClick={() => enterCorridorByGate(item.gate, sideClass.includes('design') ? 'in' : 'out')}
             >
               <span
@@ -122,6 +123,19 @@ export function ChartResultPanel({
               <span className="hd-planet-val">
                 {item.gate}
                 <span className="hd-planet-line">.{item.line}</span>
+                {isDesignAngle && (
+                  <span
+                    style={{
+                      marginLeft: 4,
+                      fontSize: '0.62em',
+                      opacity: 0.85,
+                      fontWeight: 500,
+                      letterSpacing: 0,
+                    }}
+                  >
+                    僅供參考
+                  </span>
+                )}
               </span>
               <span className="hd-planet-fix">{fixSym}</span>
             </button>

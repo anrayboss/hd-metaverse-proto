@@ -3,6 +3,7 @@ import { MANDALA_GATES, QuadrantId } from '../data/mandalaData';
 import {
   CelestialBodyKey,
   getMandalaPlanetList,
+  isAngleBody,
   PLANET_SYMBOLS,
 } from '../engine/hdCalculator';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
@@ -109,7 +110,8 @@ export function BasicMandala2D() {
     const mandalaPlanets = getMandalaPlanetList(planetToggles);
     for (const body of mandalaPlanets) {
       const sym = PLANET_SYMBOLS[body];
-      if (viewMode === 0 || viewMode === 1) {
+      // 占星四大尖軸（ASC/DSC/MC/IC）不使用出生前 88°，曼陀羅只顯示意識側
+      if ((viewMode === 0 || viewMode === 1) && !isAngleBody(body)) {
         const item = chart.design[body];
         if (item) {
           const key = `${item.gate}.${item.line}`;

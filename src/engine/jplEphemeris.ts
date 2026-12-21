@@ -778,3 +778,176 @@ export function calcAscAndMc(
   const { asc, mc } = calcHousesPlacidus(jdUt, latDeg, lngDeg);
   return { asc, mc };
 }
+
+export type SolvableBodyKey =
+  | 'Sun'
+  | 'Earth'
+  | 'North Node'
+  | 'South Node'
+  | 'Moon'
+  | 'Mercury'
+  | 'Venus'
+  | 'Mars'
+  | 'Jupiter'
+  | 'Saturn'
+  | 'Uranus'
+  | 'Neptune'
+  | 'Pluto'
+  | 'Chiron'
+  | 'Lilith';
+
+const DEFAULT_SCAN_STEP_DAYS: Record<SolvableBodyKey, number> = {
+  Moon: 0.5,
+  Sun: 2,
+  Earth: 2,
+  Mercury: 1.5,
+  Venus: 2,
+  Mars: 4,
+  'North Node': 3,
+  'South Node': 3,
+  Lilith: 5,
+  Jupiter: 12,
+  Saturn: 15,
+  Uranus: 25,
+  Neptune: 30,
+  Pluto: 30,
+  Chiron: 15,
+};
+
+const NAIF_TARGET_BY_BODY: Partial<Record<SolvableBodyKey, number>> = {
+  Sun: 10,
+  Moon: 301,
+  Mercury: 1,
+  Venus: 2,
+  Mars: 4,
+  Jupiter: 5,
+  Saturn: 6,
+  Uranus: 7,
+  Neptune: 8,
+  Pluto: 9,
+};
+
+/**
+ * Signed angular difference (a - b) in degrees within (-180, 180].
+ */
+export function signedAngleDiffDeg(a: number, b: number): number {
+  let diff = (((a - b) % 360) + 540) % 360 - 180;
+  if (diff === -180) diff = 180;
+  return diff;
+}
+
+/**
+ * Evaluate tropical ecliptic longitude (deg, [0, 360)) for any solvable celestial body at jdUt.
+ */
+export function calcBodyLongitudeByKey(
+  engine: JplEphemerisEngine,
+  jdUt: number,
+  body: SolvableBodyKey
+): number {
+  if (body === 'Earth') {
+    return normDeg(calcJplBodyLongitude(engine.de442s, jdUt, 10) + 180);
+  }
+  if (body === 'North Node') {
+    return calcTrueNodeLongitude(engine.de442s, jdUt);
+  }
+  if (body === 'South Node') {
+    return normDeg(calcTrueNodeLongitude(engine.de442s, jdUt) + 180);
+  }
+  if (body === 'Chiron') {
+    return calcChironLonAndSpeed(engine.chiron, jdUt).longitude;
+  }
+  if (body === 'Lilith') {
+    return calcMeanLilithLonAndSpeed(jdUt).longitude;
+  }
+  const naif = NAIF_TARGET_BY_BODY[body];
+  if (naif === undefined) {
+    throw new Error(`Unsupported solvable body: ${body}`);
+  }
+  return calcJplBodyLongitude(engine.de442s, jdUt, naif);
+}
+
+export interface FindTimeWhenOptions {
+  /** Override scan step in days (default chosen per body speed) */
+  stepDays?: number;
+  /** Angular convergence tolerance in degrees (default 1e-6 deg ≈ 0.0036") */
+  toleranceDeg?: number;
+}
+
+/**
+ * Generic time-solver: find ALL UTC instants within [windowStartUtc, windowEndUtc]
+ * when `body` crosses tropical ecliptic longitude `targetLonDeg`.
+ *
+ * Naturally supports:
+ * - Pre-birth 88° Design Sun (1 hit)
+ * - Solar Return (1 hit/year)
+ * - Saturn Return / outer-planet transits with retrograde triple-pass (1 or 3 hits)
+ * - Gate / Line ingress timing
+ */
+export function findTimeWhenSync(
+  engine: JplEphemerisEngine,
+  body: SolvableBodyKey,
+  targetLonDeg: number,
+  windowStartUtc: Date,
+  windowEndUtc: Date,
+  options: FindTimeWhenOptions = {}
+): Date[] {
+  const startMs = windowStartUtc.getTime();
+  const endMs = windowEndUtc.getTime();
+  if (!(endMs > startMs)) return [];
+
+  const target = normDeg(targetLonDeg);
+  const stepMs = (options.stepDays ?? DEFAULT_SCAN_STEP_DAYS[body] ?? 2) * 86400000;
+  const tol = options.toleranceDeg ?? 1e-6;
+
+  const evalDiff = (ms: number): number => {
+    const jd = ms / 86400000 + 2440587.5;
+    return signedAngleDiffDeg(calcBodyLongitudeByKey(engine, jd, body), target);
+  };
+
+  const results: Date[] = [];
+  let t0 = startMs;
+  let d0 = evalDiff(t0);
+
+  if (Math.abs(d0) <= tol) {
+    results.push(new Date(t0));
+  }
+
+  while (t0 < endMs) {
+    const t1 = Math.min(endMs, t0 + stepMs);
+    const d1 = evalDiff(t1);
+
+    // Detect sign change while ignoring the ±180° antipodal branch cut
+    if (d0 !== 0 && d1 !== 0 && ((d0 < 0 && d1 > 0) || (d0 > 0 && d1 < 0)) && Math.abs(d1 - d0) < 120) {
+      let lo = t0;
+      let hi = t1;
+      let dLo = d0;
+      for (let iter = 0; iter < 48; iter++) {
+        const mid = (lo + hi) / 2;
+        const dMid = evalDiff(mid);
+        if (Math.abs(dMid) <= tol || hi - lo < 1) {
+          lo = hi = mid;
+          break;
+        }
+        if ((dLo < 0 && dMid < 0) || (dLo > 0 && dMid > 0)) {
+          lo = mid;
+          dLo = dMid;
+        } else {
+          hi = mid;
+        }
+      }
+      const hitMs = (lo + hi) / 2;
+      if (results.length === 0 || Math.abs(hitMs - results[results.length - 1].getTime()) > 1000) {
+        results.push(new Date(hitMs));
+      }
+    } else if (Math.abs(d1) <= tol) {
+      if (results.length === 0 || Math.abs(t1 - results[results.length - 1].getTime()) > 1000) {
+        results.push(new Date(t1));
+      }
+    }
+
+    t0 = t1;
+    d0 = d1;
+  }
+
+  return results;
+}

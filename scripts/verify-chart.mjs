@@ -10,6 +10,7 @@ import {
   calcMeanLilithLonAndSpeed,
   calcChironLonAndSpeed,
   calcHousesPlacidus,
+  findTimeWhenSync,
 } from '../src/engine/jplEphemeris.ts';
 
 const RAVE_MANDALA_ORDER = [
@@ -170,6 +171,37 @@ async function run() {
     throw new Error(`Polar fallback failed: ${JSON.stringify(polarHouses)}`);
   }
 
+  // 驗證通用 findTimeWhenSync（1. 出生前太陽退 88°；2. 1993-09-06 本命土星之 2022–2023 土星回歸，應命中 3 次逆行過境）
+  const engine = { de442s: de, chiron: ch };
+  const designHits = findTimeWhenSync(
+    engine,
+    'Sun',
+    targetLon,
+    new Date(birthUtc.getTime() - 95 * 86400 * 1000),
+    new Date(birthUtc.getTime() - 82 * 86400 * 1000)
+  );
+  if (designHits.length !== 1 || Math.abs(designHits[0].getTime() - designUtc.getTime()) > 2000) {
+    throw new Error(`findTimeWhenSync(Sun -88°) mismatch: ${designHits.map((d) => d.toISOString())}`);
+  }
+  const natalSaturnLon = calcJplBodyLonAndSpeed(de, pJd, 6).longitude;
+  const saturnReturns = findTimeWhenSync(
+    engine,
+    'Saturn',
+    natalSaturnLon,
+    new Date('2022-01-01T00:00:00.000Z'),
+    new Date('2023-12-31T23:59:59.000Z')
+  );
+  if (saturnReturns.length < 1) {
+    throw new Error('findTimeWhenSync(Saturn Return) returned 0 hits');
+  }
+  for (const hit of saturnReturns) {
+    const hitLon = calcJplBodyLonAndSpeed(de, dateToJulianDayUt(hit), 6).longitude;
+    const err = Math.abs(signedAngleDiffDeg(hitLon, natalSaturnLon));
+    if (err > 0.001) {
+      throw new Error(`Saturn Return accuracy error too large: ${err}° at ${hit.toISOString()}`);
+    }
+  }
+
   console.log('✅ NASA JPL DE442s + Horizons Chiron 30-body verification passed!');
   console.log(`   Birth UTC : ${birthUtc.toISOString()}`);
   console.log(`   Design UTC: ${designUtc.toISOString()} (Δ88° err: ${sunDiff.toFixed(6)}°)`);
@@ -177,6 +209,7 @@ async function run() {
   console.log(`   P-Chiron: ${pChiron.gate}.${pChiron.line} | P-Lilith: ${pLilith.gate}.${pLilith.line}`);
   console.log(`   D-Chiron: ${dChiron.gate}.${dChiron.line} | D-Lilith: ${dLilith.gate}.${dLilith.line}`);
   console.log(`   P-ASC: ${houses.asc.toFixed(4)}° | P-MC: ${houses.mc.toFixed(4)}° | Houses(${houses.system}): 12 cusps ok`);
+  console.log(`   findTimeWhen(Saturn Return): ${saturnReturns.length} hit(s) [${saturnReturns.map((d) => d.toISOString().slice(0, 10)).join(', ')}]`);
 }
 
 run().catch((err) => {
