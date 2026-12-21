@@ -1,4 +1,5 @@
 import { ActivationSide, CelestialBodyKey, FixingState } from './hdCalculator';
+import type { HousesData } from './jplEphemeris';
 
 export interface SavedActivationItem {
   side: ActivationSide;
@@ -9,6 +10,8 @@ export interface SavedActivationItem {
   tone: number;
   base: number;
   longitudeDeg: number;
+  /** 每日黃經速度（度/日），保留原始浮點數以避免逆行／停滯誤判（舊存檔可能為 undefined） */
+  speedDegPerDay?: number;
   isRetrograde: boolean;
   fixingState: FixingState;
 }
@@ -36,6 +39,10 @@ export interface ChartRecordEntry {
   };
   /** 30 筆完整星體閘門與爻線資料（意識 15 筆 + 無意識 15 筆） */
   activations30: SavedActivationItem[];
+  /** 意識（出生當下）占星 12 宮位尖 */
+  houses?: HousesData;
+  /** 無意識（設計時間）占星 12 宮位尖 */
+  designHouses?: HousesData;
 }
 
 const STORAGE_KEY = 'hd-metaverse-chart-records-v1';

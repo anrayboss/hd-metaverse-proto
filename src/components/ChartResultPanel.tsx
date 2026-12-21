@@ -299,7 +299,26 @@ export function ChartResultPanel({
                   <InfoBtn onClick={() => onOpenInfo({ mode: 'Label', category: 'Cross' })} />
                 </span>
                 <div className="hd-value-wrap">
-                  <span className="hd-info-val">{derived.CrossChinese}</span>
+                  <span className="hd-info-val">
+                    {derived.CrossChinese}
+                    {derived.CrossMatched !== 'exact' && (
+                      <span
+                        title={
+                          derived.CrossMatched === 'fuzzy'
+                            ? '輪迴交叉採模糊比對（字典括號與四閘門未完全一致）'
+                            : '輪迴交叉查無字典項目'
+                        }
+                        style={{
+                          marginLeft: 6,
+                          color: '#f59e0b',
+                          fontSize: '0.82em',
+                          fontWeight: 600,
+                        }}
+                      >
+                        ⚠️
+                      </span>
+                    )}
+                  </span>
                   <InfoBtn
                     onClick={() =>
                       onOpenInfo({ mode: 'Value', category: 'Cross', rawValue: derived.CrossChinese })

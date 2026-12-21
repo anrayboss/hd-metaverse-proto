@@ -7,13 +7,14 @@ import {
   PlanetaryActivation,
 } from './hdCalculator';
 import {
-  calcAscAndMc,
   calcChironLonAndSpeed,
+  calcHousesPlacidus,
   calcJplBodyLonAndSpeed,
   calcJplBodyLongitude,
   calcMeanLilithLonAndSpeed,
   calcTrueNodeLonAndSpeed,
   dateToJulianDayUt,
+  HousesData,
   JplEphemerisEngine,
   parseChironBuffer,
   parseDe442sBuffer,
@@ -124,8 +125,8 @@ function buildActivation(
     color: parts.color,
     tone: parts.tone,
     base: parts.base,
-    longitudeDeg: Number(longitude.toFixed(4)),
-    speedDegPerDay: Number(speed.toFixed(4)),
+    longitudeDeg: longitude,
+    speedDegPerDay: speed,
     isRetrograde: speed < 0,
     fixingState: computeFixingState(body, parts.gate, parts.line),
     gateInfo: parts.gateInfo,
@@ -138,7 +139,7 @@ function calcAllBodiesAt(
   side: ActivationSide,
   lat: number,
   lng: number
-): { activations: Record<CelestialBodyKey, PlanetaryActivation>; rawSunLon: number } {
+): { activations: Record<CelestialBodyKey, PlanetaryActivation>; houses: HousesData } {
   const jdUt = dateToJulianDayUt(utcDate);
   const { de442s, chiron: chironTable } = engine;
 
@@ -162,13 +163,15 @@ function calcAllBodiesAt(
   // 黑月莉莉絲採用平均遠地點 (Mean Lunar Apogee)
   const lilith = calcMeanLilithLonAndSpeed(jdUt);
 
-  // 占星四大尖軸（ASC/DSC/MC/IC）
-  const { asc: ascLon, mc: mcLon } = calcAscAndMc(jdUt, lat, lng);
+  // 占星 12 宮位與四大尖軸（Placidus，高緯極圈自動退回 Porphyry）
+  const houses = calcHousesPlacidus(jdUt, lat, lng);
+  const ascLon = houses.asc;
   const dscLon = (ascLon + 180) % 360;
+  const mcLon = houses.mc;
   const icLon = (mcLon + 180) % 360;
 
   return {
-    rawSunLon: sun.longitude,
+    houses,
     activations: {
       Sun: buildActivation('Sun', side, sun.longitude, sun.speed),
       Earth: buildActivation('Earth', side, earthLon, sun.speed),
@@ -198,13 +201,17 @@ export interface Ephemeris30Result {
   designUtcIso: string;
   personality: Record<CelestialBodyKey, PlanetaryActivation>;
   design: Record<CelestialBodyKey, PlanetaryActivation>;
+  /** 占星 12 宮位尖（意識／出生當下） */
+  personalityHouses: HousesData;
+  /** 占星 12 宮位尖（無意識／設計時間） */
+  designHouses: HousesData;
   /** 扁平星體＋尖軸陣列（意識 + 無意識） */
   activations30: PlanetaryActivation[];
 }
 
 /**
  * 透過 NASA JPL DE442s＋Horizons 凱龍靜態星曆（公有領域）計算意識（出生當下）與無意識（太陽退 88°）
- * 共 30 筆天體＋四大尖軸資料。
+ * 共 30 筆天體＋四大尖軸與 12 宮位尖資料。
  */
 export async function computeEphemeris30(
   birthUtc: Date,
@@ -212,15 +219,22 @@ export async function computeEphemeris30(
   lng = 121.5654
 ): Promise<Ephemeris30Result> {
   const engine = await getJplEngine();
-  const { activations: personality, rawSunLon } = calcAllBodiesAt(
+  const { activations: personality, houses: personalityHouses } = calcAllBodiesAt(
     engine,
     birthUtc,
     'personality',
     lat,
     lng
   );
-  const designUtc = findDesignUtcDate(engine, birthUtc, rawSunLon);
-  const { activations: design } = calcAllBodiesAt(engine, designUtc, 'design', lat, lng);
+  // personality.Sun.longitudeDeg 為 raw double，可直接用於 88° 反推不損精度
+  const designUtc = findDesignUtcDate(engine, birthUtc, personality.Sun.longitudeDeg);
+  const { activations: design, houses: designHouses } = calcAllBodiesAt(
+    engine,
+    designUtc,
+    'design',
+    lat,
+    lng
+  );
 
   const activations30: PlanetaryActivation[] = [
     ...PLANET_ORDER_ALL.map((k) => personality[k]),
@@ -232,6 +246,8 @@ export async function computeEphemeris30(
     designUtcIso: designUtc.toISOString(),
     personality,
     design,
+    personalityHouses,
+    designHouses,
     activations30,
   };
 }

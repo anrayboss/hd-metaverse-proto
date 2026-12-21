@@ -638,15 +638,25 @@ export function calcChironLonAndSpeed(
   return { longitude: lon, speed };
 }
 
+export interface HousesData {
+  /** 'P' = Placidus, 'O' = Porphyry (fallback near polar circles) */
+  system: 'P' | 'O';
+  /** 12 house cusps in tropical ecliptic degrees [H1..H12] (0-indexed: cusps[0] = H1 = ASC, cusps[9] = H10 = MC) */
+  cusps: number[];
+  asc: number;
+  mc: number;
+}
+
 /**
- * Compute Astrological Ascendant (ASC) and Midheaven (MC) in tropical ecliptic degrees
- * from UT Julian Day and observer geographic latitude/longitude (degrees, East positive).
+ * Compute Astrological Ascendant (ASC), Midheaven (MC), and 12 Placidus house cusps
+ * in tropical ecliptic degrees from UT Julian Day and observer geographic latitude/longitude.
+ * Falls back to Porphyry ('O') near polar circles where Placidus is mathematically undefined.
  */
-export function calcAscAndMc(
+export function calcHousesPlacidus(
   jdUt: number,
   latDeg: number,
   lngDeg: number
-): { asc: number; mc: number } {
+): HousesData {
   const dt = deltaTSeconds(jdUt);
   const jdTdb = jdUt + dt / SEC_PER_DAY;
   const T = (jdTdb - J2000_JD) / 36525.0;
@@ -665,20 +675,106 @@ export function calcAscAndMc(
 
   // Equation of equinoxes: dPsi * cos(epsTrue)
   const eqEquinoxDeg = frame.dPsi * Math.cos(frame.epsTrue) * RAD2DEG;
-  const lstRad = normDeg(gmstDeg + eqEquinoxDeg + lngDeg) * DEG2RAD;
+  const ramcRad = normDeg(gmstDeg + eqEquinoxDeg + lngDeg) * DEG2RAD;
   const eps = frame.epsTrue;
   const latRad = latDeg * DEG2RAD;
 
-  // MC = atan2(sin(LST), cos(LST) * cos(eps))
-  const mc = normDeg(Math.atan2(Math.sin(lstRad), Math.cos(lstRad) * Math.cos(eps)) * RAD2DEG);
+  // MC = atan2(sin(RAMC), cos(RAMC) * cos(eps))
+  const mc = normDeg(Math.atan2(Math.sin(ramcRad), Math.cos(ramcRad) * Math.cos(eps)) * RAD2DEG);
 
-  // ASC = atan2(cos(LST), -(sin(LST) * cos(eps) + tan(lat) * sin(eps)))
+  // ASC = atan2(cos(RAMC), -(sin(RAMC) * cos(eps) + tan(lat) * sin(eps)))
   const asc = normDeg(
     Math.atan2(
-      Math.cos(lstRad),
-      -(Math.sin(lstRad) * Math.cos(eps) + Math.tan(latRad) * Math.sin(eps))
+      Math.cos(ramcRad),
+      -(Math.sin(ramcRad) * Math.cos(eps) + Math.tan(latRad) * Math.sin(eps))
     ) * RAD2DEG
   );
 
+  const dsc = normDeg(asc + 180);
+  const ic = normDeg(mc + 180);
+
+  const tanLatTanEps = Math.tan(latRad) * Math.tan(eps);
+  const solvePlacidusCusp = (baseRa: number, frac: number, isDiurnal: boolean): number | null => {
+    let ra = baseRa + (isDiurnal ? frac : -frac) * (Math.PI / 2);
+    for (let iter = 0; iter < 20; iter++) {
+      const sinAd = tanLatTanEps * Math.sin(ra);
+      if (Math.abs(sinAd) >= 0.999999) return null;
+      const ad = Math.asin(sinAd);
+      const semiArc = isDiurnal ? Math.PI / 2 + ad : Math.PI / 2 - ad;
+      const nextRa = baseRa + (isDiurnal ? frac * semiArc : -frac * semiArc);
+      if (Math.abs(nextRa - ra) < 1e-11) {
+        ra = nextRa;
+        break;
+      }
+      ra = nextRa;
+    }
+    return normDeg(Math.atan2(Math.sin(ra), Math.cos(ra) * Math.cos(eps)) * RAD2DEG);
+  };
+
+  const h11 = solvePlacidusCusp(ramcRad, 1 / 3, true);
+  const h12 = solvePlacidusCusp(ramcRad, 2 / 3, true);
+  const h3 = solvePlacidusCusp(ramcRad + Math.PI, 1 / 3, false);
+  const h2 = solvePlacidusCusp(ramcRad + Math.PI, 2 / 3, false);
+
+  if (h11 !== null && h12 !== null && h2 !== null && h3 !== null) {
+    return {
+      system: 'P',
+      cusps: [
+        asc,
+        h2,
+        h3,
+        ic,
+        normDeg(h11 + 180),
+        normDeg(h12 + 180),
+        dsc,
+        normDeg(h2 + 180),
+        normDeg(h3 + 180),
+        mc,
+        h11,
+        h12,
+      ],
+      asc,
+      mc,
+    };
+  }
+
+  // Polar fallback: Porphyry trisection of quadrants
+  const span1 = normDeg(ic - asc);
+  const span2 = normDeg(dsc - ic);
+  const p2 = normDeg(asc + span1 / 3);
+  const p3 = normDeg(asc + (2 * span1) / 3);
+  const p5 = normDeg(ic + span2 / 3);
+  const p6 = normDeg(ic + (2 * span2) / 3);
+  return {
+    system: 'O',
+    cusps: [
+      asc,
+      p2,
+      p3,
+      ic,
+      p5,
+      p6,
+      dsc,
+      normDeg(p2 + 180),
+      normDeg(p3 + 180),
+      mc,
+      normDeg(p5 + 180),
+      normDeg(p6 + 180),
+    ],
+    asc,
+    mc,
+  };
+}
+
+/**
+ * Compute Astrological Ascendant (ASC) and Midheaven (MC) in tropical ecliptic degrees
+ * from UT Julian Day and observer geographic latitude/longitude (degrees, East positive).
+ */
+export function calcAscAndMc(
+  jdUt: number,
+  latDeg: number,
+  lngDeg: number
+): { asc: number; mc: number } {
+  const { asc, mc } = calcHousesPlacidus(jdUt, latDeg, lngDeg);
   return { asc, mc };
 }

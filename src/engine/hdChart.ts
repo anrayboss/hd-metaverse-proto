@@ -1,6 +1,7 @@
 import { CenterId, GATE_BY_NUMBER, GateInfo, RAVE_MANDALA_ORDER } from '../data/mandalaData';
 import { DEFAULT_CITY, localDateTimeToUtc } from '../data/cities';
 import { computeEphemeris30 } from './ephemeris';
+import type { HousesData } from './jplEphemeris';
 import {
   analyzeBodygraph,
   CelestialBodyKey,
@@ -45,6 +46,10 @@ export interface ChartData {
   redSun: SunActivation; // 設計太陽（無意識／出生前太陽退 88°）
   personality: Record<CelestialBodyKey, PlanetaryActivation> | null;
   design: Record<CelestialBodyKey, PlanetaryActivation> | null;
+  /** 意識（出生當下）占星 12 宮位尖 */
+  houses: HousesData | null;
+  /** 無意識（設計時間）占星 12 宮位尖 */
+  designHouses: HousesData | null;
   activations30: PlanetaryActivation[];
   derived: DerivedBodygraphProps | null;
   definedCenters: CenterId[];
@@ -75,7 +80,7 @@ function longitudeToSunActivation(longitudeDeg: number): SunActivation {
   return {
     gate,
     line,
-    longitudeDeg: Number(longitudeDeg.toFixed(2)),
+    longitudeDeg,
     gateInfo: GATE_BY_NUMBER[gate],
   };
 }
@@ -126,6 +131,8 @@ export function calculateChart(
     redSun,
     personality: null,
     design: null,
+    houses: null,
+    designHouses: null,
     activations30: [],
     derived: null,
     definedCenters: [blackSun.gateInfo.centerId, redSun.gateInfo.centerId],
@@ -187,6 +194,8 @@ export async function calculateFullChartAsync(
     redSun,
     personality: ephem.personality,
     design: ephem.design,
+    houses: ephem.personalityHouses,
+    designHouses: ephem.designHouses,
     activations30: ephem.activations30,
     derived,
     definedCenters: derived.definedCenters,
@@ -208,6 +217,7 @@ export function chartDataToRecordEntry(chart: ChartData): ChartRecordEntry {
     tone: a.tone,
     base: a.base,
     longitudeDeg: a.longitudeDeg,
+    speedDegPerDay: a.speedDegPerDay,
     isRetrograde: a.isRetrograde,
     fixingState: a.fixingState,
   }));
@@ -234,6 +244,8 @@ export function chartDataToRecordEntry(chart: ChartData): ChartRecordEntry {
       CrossChinese: chart.derived?.CrossChinese || '-',
     },
     activations30,
+    houses: chart.houses ?? undefined,
+    designHouses: chart.designHouses ?? undefined,
   };
 }
 
@@ -247,9 +259,16 @@ export function recordEntryToChartData(
   const design = {} as Record<CelestialBodyKey, PlanetaryActivation>;
 
   for (const item of record.activations30) {
+    const speed =
+      typeof item.speedDegPerDay === 'number' && Number.isFinite(item.speedDegPerDay)
+        ? item.speedDegPerDay
+        : item.isRetrograde
+          ? -0.1
+          : 0.1;
     const full: PlanetaryActivation = {
       ...item,
-      speedDegPerDay: item.isRetrograde ? -0.1 : 0.1,
+      speedDegPerDay: speed,
+      isRetrograde: speed < 0,
       gateInfo: GATE_BY_NUMBER[item.gate],
     };
     if (item.side === 'personality') {
@@ -292,6 +311,8 @@ export function recordEntryToChartData(
     },
     personality,
     design,
+    houses: record.houses ?? null,
+    designHouses: record.designHouses ?? null,
     activations30,
     derived,
     definedCenters: derived.definedCenters,

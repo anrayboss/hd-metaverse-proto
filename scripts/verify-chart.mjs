@@ -9,7 +9,7 @@ import {
   calcTrueNodeLonAndSpeed,
   calcMeanLilithLonAndSpeed,
   calcChironLonAndSpeed,
-  calcAscAndMc,
+  calcHousesPlacidus,
 } from '../src/engine/jplEphemeris.ts';
 
 const RAVE_MANDALA_ORDER = [
@@ -147,13 +147,27 @@ async function run() {
   expectGL('P-Lilith', pLilith, 17, 3);
   expectGL('D-Lilith', dLilith, 36, 4);
 
-  // 驗證四角 ASC / MC 誤差 < 0.01°
-  const angles = calcAscAndMc(pJd, lat, lng);
-  if (Math.abs(signedAngleDiffDeg(angles.asc, 113.1498)) > 0.01) {
-    throw new Error(`ASC benchmark mismatch: got ${angles.asc}`);
+  // 驗證 Placidus 12 宮位尖與四角 ASC / MC 誤差 < 0.01°
+  const houses = calcHousesPlacidus(pJd, lat, lng);
+  if (houses.system !== 'P' || houses.cusps.length !== 12 || houses.cusps.some((c) => !Number.isFinite(c))) {
+    throw new Error(`Invalid Placidus houses: ${JSON.stringify(houses)}`);
   }
-  if (Math.abs(signedAngleDiffDeg(angles.mc, 15.6465)) > 0.01) {
-    throw new Error(`MC benchmark mismatch: got ${angles.mc}`);
+  for (let i = 0; i < 6; i++) {
+    const oppErr = Math.abs(signedAngleDiffDeg((houses.cusps[i] + 180) % 360, houses.cusps[i + 6]));
+    if (oppErr > 1e-6) {
+      throw new Error(`Opposite house cusp mismatch H${i + 1}/H${i + 7}: ${oppErr}`);
+    }
+  }
+  if (Math.abs(signedAngleDiffDeg(houses.asc, 113.1498)) > 0.01) {
+    throw new Error(`ASC benchmark mismatch: got ${houses.asc}`);
+  }
+  if (Math.abs(signedAngleDiffDeg(houses.mc, 15.6465)) > 0.01) {
+    throw new Error(`MC benchmark mismatch: got ${houses.mc}`);
+  }
+  // 驗證高緯度極圈安全退回 Porphyry
+  const polarHouses = calcHousesPlacidus(pJd, 75.0, 15.0);
+  if (polarHouses.system !== 'O' || polarHouses.cusps.some((c) => !Number.isFinite(c))) {
+    throw new Error(`Polar fallback failed: ${JSON.stringify(polarHouses)}`);
   }
 
   console.log('✅ NASA JPL DE442s + Horizons Chiron 30-body verification passed!');
@@ -162,7 +176,7 @@ async function run() {
   console.log(`   P-Sun: ${pSun.gate}.${pSun.line} (C${pSun.color} T${pSun.tone} B${pSun.base}) | D-Sun: ${dSun.gate}.${dSun.line} (C${dSun.color} T${dSun.tone} B${dSun.base})`);
   console.log(`   P-Chiron: ${pChiron.gate}.${pChiron.line} | P-Lilith: ${pLilith.gate}.${pLilith.line}`);
   console.log(`   D-Chiron: ${dChiron.gate}.${dChiron.line} | D-Lilith: ${dLilith.gate}.${dLilith.line}`);
-  console.log(`   P-ASC: ${angles.asc.toFixed(4)}° | P-MC: ${angles.mc.toFixed(4)}°`);
+  console.log(`   P-ASC: ${houses.asc.toFixed(4)}° | P-MC: ${houses.mc.toFixed(4)}° | Houses(${houses.system}): 12 cusps ok`);
 }
 
 run().catch((err) => {

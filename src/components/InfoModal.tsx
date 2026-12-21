@@ -27,8 +27,14 @@ export function resolveInfoModalContent(req: InfoModalRequest): { title: string;
     title = `關於：${chineseValue}`;
   }
 
-  const content = DICTIONARY[lookupKey] || DICTIONARY.DEFAULT || '尚未建立此項目的說明資料。';
-  return { title, html: content };
+  let content = DICTIONARY[lookupKey];
+  if (!content && req.category === 'Cross' && lookupKey.includes(' (')) {
+    // 兼容 dictionary.json 舊版個別交叉括號錯字（待 貳-10 Clean-room 重寫後一併清零）
+    const prefix = `${lookupKey.split(' (')[0]} (`;
+    const matchedKey = Object.keys(DICTIONARY).find((k) => k.startsWith(prefix));
+    if (matchedKey) content = DICTIONARY[matchedKey];
+  }
+  return { title, html: content || DICTIONARY.DEFAULT || '尚未建立此項目的說明資料。' };
 }
 
 export function InfoModal({

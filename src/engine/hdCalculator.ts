@@ -73,6 +73,8 @@ export interface GateActivationStatus {
   p: boolean;
 }
 
+export type CrossMatchQuality = 'exact' | 'fuzzy' | 'none';
+
 export interface DerivedBodygraphProps {
   Type: string;
   Authority: string;
@@ -82,6 +84,7 @@ export interface DerivedBodygraphProps {
   Profile: string;
   CrossEnglish: string;
   CrossChinese: string;
+  CrossMatched: CrossMatchQuality;
   activeGates: number[];
   gateStatus: Record<number, GateActivationStatus>;
   activeChannels: ChannelInfo[];
@@ -304,7 +307,7 @@ export function resolveIncarnationCross(
   dEarthGate: number,
   pSunLine: number,
   dSunLine: number
-): { english: string; chinese: string } {
+): { english: string; chinese: string; matched: CrossMatchQuality } {
   const profile = `${pSunLine}/${dSunLine}`;
   const anglePrefix =
     profile === '4/1'
@@ -317,17 +320,17 @@ export function resolveIncarnationCross(
 
   for (const [en, zh] of Object.entries(CROSS_NAMES)) {
     if (en.startsWith(anglePrefix) && en.includes(needle)) {
-      return { english: en, chinese: zh };
+      return { english: en, chinese: zh, matched: 'exact' };
     }
   }
-  // 退而求其次：只比對角度前綴 + P-Sun 閘門（處理個別字典手打括號差異，如 14/5）
+  // 退而求其次：只比對角度前綴 + P-Sun 閘門，並標記為 fuzzy 以便 UI 與測試偵測
   for (const [en, zh] of Object.entries(CROSS_NAMES)) {
     if (en.startsWith(anglePrefix) && en.includes(`(${pSunGate}/`)) {
-      return { english: en, chinese: zh };
+      return { english: en, chinese: zh, matched: 'fuzzy' };
     }
   }
   const fallback = `${anglePrefix} ${needle}`;
-  return { english: fallback, chinese: fallback };
+  return { english: fallback, chinese: fallback, matched: 'none' };
 }
 
 function checkMotorToThroat(definedCenters: Set<CenterId>, pairs: Array<[CenterId, CenterId]>): boolean {
@@ -529,6 +532,7 @@ export function analyzeBodygraph(
     Profile,
     CrossEnglish: cross.english,
     CrossChinese: cross.chinese,
+    CrossMatched: cross.matched,
     activeGates: Array.from(activeGateSet).sort((a, b) => a - b),
     gateStatus,
     activeChannels,
