@@ -274,15 +274,15 @@ function ChannelConduit({
   }, [geomA, geomB]);
 
   useFrame((state) => {
-    if (!pulseRef.current) return;
-    const speed = bothActive
-      ? config.channelPulseSpeed
-      : hasAnyActive
-        ? config.channelPulseSpeed * 0.78
-        : config.channelPulseSpeed * 0.55;
+    if (!pulseRef.current || !hasAnyActive) return;
+    const tMin = activeA ? 0 : 0.5;
+    const tMax = activeB ? 1 : 0.5;
+    const span = tMax - tMin;
+    if (span <= 0) return;
+    // 維持固定物理流速，僅流經有定義的閘門半段（沒開的閘門不流過），方向一律依通道字典.md
+    const speed = (bothActive ? config.channelPulseSpeed : config.channelPulseSpeed * 0.88) / span;
     const phase = (state.clock.elapsedTime * speed + (gates[0] % 7) * 0.13) % 1;
-    // 一律依照通道字典.md 的單向能量流方向移動（不論是否定義）
-    const t = flowReversed ? 1 - phase : phase;
+    const t = flowReversed ? tMax - phase * span : tMin + phase * span;
     pulseRef.current.position.copy(startPt).addScaledVector(dir, t * length);
   });
 
@@ -334,37 +334,29 @@ function ChannelConduit({
         />
       </mesh>
 
-      {/* 能量微中子光點：全通道（不論有無定義）皆依通道字典.md 方向流動，未定義以柔和微光呈現 */}
-      <mesh ref={pulseRef}>
-        <sphereGeometry
-          args={[
-            isInInterior
-              ? config.channelPulseSize * (hasAnyActive ? 0.35 : 0.25)
-              : bothActive
-                ? config.channelPulseSize
-                : hasAnyActive
-                  ? config.channelPulseSize * 0.82
-                  : config.channelPulseSize * 0.62,
-            12,
-            12,
-          ]}
-        />
-        <meshStandardMaterial
-          color={
-            bothActive
-              ? '#fef08a'
-              : hasAnyActive
-                ? '#fde68a'
-                : isLight
-                  ? '#cbd5e1'
-                  : '#94a3b8'
-          }
-          emissive={hasAnyActive ? '#f59e0b' : '#94a3b8'}
-          emissiveIntensity={bothActive ? 1.8 : hasAnyActive ? 1.35 : 0.45}
-          transparent
-          opacity={bothActive ? 0.95 : hasAnyActive ? 0.88 : 0.5}
-        />
-      </mesh>
+      {/* 能量微中子光點：僅依通道字典.md 方向流經有定義閘門，未開啟閘門不流過 */}
+      {hasAnyActive && (
+        <mesh ref={pulseRef}>
+          <sphereGeometry
+            args={[
+              isInInterior
+                ? config.channelPulseSize * 0.35
+                : bothActive
+                  ? config.channelPulseSize
+                  : config.channelPulseSize * 0.85,
+              12,
+              12,
+            ]}
+          />
+          <meshStandardMaterial
+            color={bothActive ? '#fef08a' : '#fde68a'}
+            emissive="#f59e0b"
+            emissiveIntensity={bothActive ? 1.8 : 1.35}
+            transparent
+            opacity={bothActive ? 0.95 : 0.88}
+          />
+        </mesh>
+      )}
     </group>
   );
 }

@@ -71,7 +71,7 @@ export function ChartResultPanel({
 
   const enterCorridorByGate = useStageStore((s) => s.enterCorridorByGate);
 
-  const { derived, canonicalDerived, isDisplayDivergedFromCanonical } = useDisplayDerived();
+  const { derived } = useDisplayDerived();
 
   const varSectionRef = useRef<HTMLDivElement>(null);
 
@@ -240,26 +240,6 @@ export function ChartResultPanel({
                 />
               </div>
             </div>
-
-            {isDisplayDivergedFromCanonical && canonicalDerived && (
-              <div
-                style={{
-                  marginTop: 6,
-                  padding: '6px 8px',
-                  borderRadius: 6,
-                  fontSize: '0.75rem',
-                  lineHeight: 1.4,
-                  background: 'rgba(245, 158, 11, 0.14)',
-                  border: '1px solid rgba(245, 158, 11, 0.35)',
-                  color: '#d97706',
-                }}
-              >
-                目前星體開關已改變顯示結構；標準本命（存檔基準）為：
-                <b>{TERM_MAP[canonicalDerived.Type] || canonicalDerived.Type}</b> ·{' '}
-                {TERM_MAP[canonicalDerived.Authority] || canonicalDerived.Authority} ·{' '}
-                {TERM_MAP[canonicalDerived.Definition] || canonicalDerived.Definition}
-              </div>
-            )}
           </div>
 
           {/* Ra 標籤包（維持預設折疊） */}
