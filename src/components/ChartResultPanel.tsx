@@ -9,7 +9,10 @@ import {
   TERM_MAP,
   ViewMode,
 } from '../engine/hdCalculator';
-import { useWorldStore, VariableDetailLevel } from '../store/useWorldStore';
+import { useChartsStore } from '../store/useChartsStore';
+import { useViewStore, VariableDetailLevel } from '../store/useViewStore';
+import { useStageStore } from '../store/useStageStore';
+import { useDisplayDerived } from '../store/chartSelectors';
 import { InfoModalRequest } from './InfoModal';
 
 const VARIABLE_LEVEL_LABELS: Array<{ level: VariableDetailLevel; label: string }> = [
@@ -53,18 +56,22 @@ export function ChartResultPanel({
   onOpenInfo: (req: InfoModalRequest) => void;
   onNewChart: () => void;
 }) {
-  const chart = useWorldStore((s) => s.chart);
-  const viewMode = useWorldStore((s) => s.viewMode);
-  const variableDetailLevel = useWorldStore((s) => s.variableDetailLevel);
-  const planetToggles = useWorldStore((s) => s.planetToggles);
-  const chartRecords = useWorldStore((s) => s.chartRecords);
-  const setViewMode = useWorldStore((s) => s.setViewMode);
-  const setVariableDetailLevel = useWorldStore((s) => s.setVariableDetailLevel);
-  const stepVariableDetailLevel = useWorldStore((s) => s.stepVariableDetailLevel);
-  const togglePlanet = useWorldStore((s) => s.togglePlanet);
-  const loadSavedRecord = useWorldStore((s) => s.loadSavedRecord);
-  const setShowChartDrawer = useWorldStore((s) => s.setShowChartDrawer);
-  const enterCorridorByGate = useWorldStore((s) => s.enterCorridorByGate);
+  const chart = useChartsStore((s) => s.chart);
+  const chartRecords = useChartsStore((s) => s.chartRecords);
+  const loadSavedRecord = useChartsStore((s) => s.loadSavedRecord);
+
+  const viewMode = useViewStore((s) => s.viewMode);
+  const variableDetailLevel = useViewStore((s) => s.variableDetailLevel);
+  const planetToggles = useViewStore((s) => s.planetToggles);
+  const setViewMode = useViewStore((s) => s.setViewMode);
+  const setVariableDetailLevel = useViewStore((s) => s.setVariableDetailLevel);
+  const stepVariableDetailLevel = useViewStore((s) => s.stepVariableDetailLevel);
+  const togglePlanet = useViewStore((s) => s.togglePlanet);
+  const setShowChartDrawer = useViewStore((s) => s.setShowChartDrawer);
+
+  const enterCorridorByGate = useStageStore((s) => s.enterCorridorByGate);
+
+  const { derived, canonicalDerived, isDisplayDivergedFromCanonical } = useDisplayDerived();
 
   const varSectionRef = useRef<HTMLDivElement>(null);
 
@@ -84,7 +91,6 @@ export function ChartResultPanel({
     return () => el.removeEventListener('wheel', handleWheel);
   }, [stepVariableDetailLevel]);
 
-  const derived = chart.derived;
   const activePlanets = getActivePlanetList(planetToggles);
 
   const renderPlanetColumn = (
@@ -234,6 +240,26 @@ export function ChartResultPanel({
                 />
               </div>
             </div>
+
+            {isDisplayDivergedFromCanonical && canonicalDerived && (
+              <div
+                style={{
+                  marginTop: 6,
+                  padding: '6px 8px',
+                  borderRadius: 6,
+                  fontSize: '0.75rem',
+                  lineHeight: 1.4,
+                  background: 'rgba(245, 158, 11, 0.14)',
+                  border: '1px solid rgba(245, 158, 11, 0.35)',
+                  color: '#d97706',
+                }}
+              >
+                目前星體開關已改變顯示結構；標準本命（存檔基準）為：
+                <b>{TERM_MAP[canonicalDerived.Type] || canonicalDerived.Type}</b> ·{' '}
+                {TERM_MAP[canonicalDerived.Authority] || canonicalDerived.Authority} ·{' '}
+                {TERM_MAP[canonicalDerived.Definition] || canonicalDerived.Definition}
+              </div>
+            )}
           </div>
 
           {/* Ra 標籤包（維持預設折疊） */}

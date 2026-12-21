@@ -3,7 +3,12 @@ import { DEFAULT_CITY, localDateTimeToUtc } from '../data/cities';
 import { computeEphemeris30 } from './ephemeris';
 import type { HousesData } from './jplEphemeris';
 import {
-  analyzeBodygraph,
+  ActivationLayer,
+  analyzeCanonicalBodygraph,
+  analyzeDisplayBodygraph,
+  buildNatalLayers,
+} from './chartLayers';
+import {
   CelestialBodyKey,
   DerivedBodygraphProps,
   PLANET_ORDER_ALL,
@@ -51,6 +56,11 @@ export interface ChartData {
   /** 無意識（設計時間）占星 12 宮位尖 */
   designHouses: HousesData | null;
   activations30: PlanetaryActivation[];
+  /** N 層星體啟動模型（本命預設為 [natal-design, natal-personality]，可疊加流日/合盤/回歸/夢圖） */
+  layers: ActivationLayer[];
+  /** 不可變 Canonical 標準分析（固定 13 星體×2、不受 UI 開關影響，供存檔／統計／RAG／RPG 雷達使用） */
+  canonicalDerived: DerivedBodygraphProps | null;
+  /** 舊版相容欄位（建議 UI 改由 useDisplayDerived selector 衍生，勿直接覆寫） */
   derived: DerivedBodygraphProps | null;
   definedCenters: CenterId[];
   activeGates: number[];
@@ -134,6 +144,8 @@ export function calculateChart(
     houses: null,
     designHouses: null,
     activations30: [],
+    layers: [],
+    canonicalDerived: null,
     derived: null,
     definedCenters: [blackSun.gateInfo.centerId, redSun.gateInfo.centerId],
     activeGates,
@@ -163,7 +175,18 @@ export async function calculateFullChartAsync(
   );
 
   const ephem = await computeEphemeris30(utcDate, lat, lng);
-  const derived = analyzeBodygraph(ephem.design, ephem.personality, viewMode, toggles);
+  const canonicalDerived = analyzeCanonicalBodygraph(ephem.design, ephem.personality);
+  const derived = analyzeDisplayBodygraph(ephem.design, ephem.personality, viewMode, toggles);
+  const layers = buildNatalLayers({
+    design: ephem.design,
+    personality: ephem.personality,
+    designUtcIso: ephem.designUtcIso,
+    birthUtcIso: ephem.birthUtcIso,
+    houses: ephem.personalityHouses,
+    designHouses: ephem.designHouses,
+    ownerId: 'primary',
+    labelPrefix: name,
+  });
 
   const blackSun: SunActivation = {
     gate: ephem.personality.Sun.gate,
@@ -197,6 +220,8 @@ export async function calculateFullChartAsync(
     houses: ephem.personalityHouses,
     designHouses: ephem.designHouses,
     activations30: ephem.activations30,
+    layers,
+    canonicalDerived,
     derived,
     definedCenters: derived.definedCenters,
     activeGates: derived.activeGates,
@@ -222,6 +247,9 @@ export function chartDataToRecordEntry(chart: ChartData): ChartRecordEntry {
     fixingState: a.fixingState,
   }));
 
+  // 存檔摘要一律採用不可變 Canonical 分析，不受 UI 視角或星體開關（如關閉南北交點）干擾
+  const canonical = chart.canonicalDerived ?? chart.derived;
+
   return {
     id: buildRecordId(chart.name, chart.birthDate, chart.birthTime, chart.timezone),
     name: chart.name,
@@ -236,12 +264,12 @@ export function chartDataToRecordEntry(chart: ChartData): ChartRecordEntry {
     designUtcIso: chart.designUtcIso,
     savedAt: new Date().toISOString(),
     summary: {
-      Type: chart.derived?.Type || '-',
-      Authority: chart.derived?.Authority || '-',
-      Definition: chart.derived?.Definition || '-',
-      Mode: chart.derived?.Mode || '-',
-      Profile: chart.derived?.Profile || '-',
-      CrossChinese: chart.derived?.CrossChinese || '-',
+      Type: canonical?.Type || '-',
+      Authority: canonical?.Authority || '-',
+      Definition: canonical?.Definition || '-',
+      Mode: canonical?.Mode || '-',
+      Profile: canonical?.Profile || '-',
+      CrossChinese: canonical?.CrossChinese || '-',
     },
     activations30,
     houses: chart.houses ?? undefined,
@@ -283,7 +311,18 @@ export function recordEntryToChartData(
     ...PLANET_ORDER_ALL.map((k) => design[k]).filter(Boolean),
   ];
 
-  const derived = analyzeBodygraph(design, personality, viewMode, toggles);
+  const canonicalDerived = analyzeCanonicalBodygraph(design, personality);
+  const derived = analyzeDisplayBodygraph(design, personality, viewMode, toggles);
+  const layers = buildNatalLayers({
+    design,
+    personality,
+    designUtcIso: record.designUtcIso,
+    birthUtcIso: record.birthUtcIso,
+    houses: record.houses ?? null,
+    designHouses: record.designHouses ?? null,
+    ownerId: 'primary',
+    labelPrefix: record.name,
+  });
 
   return {
     name: record.name,
@@ -314,6 +353,8 @@ export function recordEntryToChartData(
     houses: record.houses ?? null,
     designHouses: record.designHouses ?? null,
     activations30,
+    layers,
+    canonicalDerived,
     derived,
     definedCenters: derived.definedCenters,
     activeGates: derived.activeGates,
