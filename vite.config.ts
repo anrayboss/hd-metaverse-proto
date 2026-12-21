@@ -50,9 +50,6 @@ export default defineConfig(({ mode }) => {
     define: {
       'import.meta.env.VITE_APP_MODE': JSON.stringify(isPlayerMode ? 'player' : 'dev'),
     },
-    optimizeDeps: {
-      exclude: ['swisseph-wasm'],
-    },
     server: {
       port: isPlayerMode ? 5179 : 5178,
       strictPort: false,

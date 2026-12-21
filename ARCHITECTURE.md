@@ -8,7 +8,7 @@
 - **3D 渲染引擎**：Three.js (`0.170`) + React Three Fiber (`@react-three/fiber`) + `@react-three/drei`
 - **狀態管理與調參**：Zustand 5 + Leva (`SceneStudioPanel`) + `r3f-perf`（開發者 server 專屬效能監控）
 - **執行環境切分**：開發者 server（`npm run dev` / `dev:dev`，`:5178`）與玩家 server（`npm run dev:player`，`:5179` / `npm run build`）透過 `src/utils/appMode.ts` 隔離開發工具
-- **星曆與人類設計計算**：`swisseph-wasm`（純前端 WASM，後續規劃去 GPL 化）
+- **星曆與人類設計計算**：純 TypeScript NASA JPL DE442s（1900–2100 精簡二進位 Chebyshev 表）＋ NASA JPL Horizons 凱龍靜態表（US Gov Public Domain，零 GPL、零 WASM、零外部 API 呼叫）
 - **資料與驗證**：靜態 JSON/TS 字典 + `npm run verify`（`scripts/verify-data.mjs`、`scripts/verify-chart.mjs`）
 
 ---
@@ -71,11 +71,12 @@ flowchart TB
     end
 
     subgraph Engine["計算與存取引擎 (src/engine/)"]
-        EPH["ephemeris.ts<br/>swisseph-wasm 天體黃經"]
+        JPLEPH["jplEphemeris.ts<br/>NASA JPL DE442s SPK/Chebyshev + 凱龍插值 + IAU2006/2000B"]
+        EPH["ephemeris.ts<br/>30 星體＋四角封裝與 88° 二分搜尋"]
         CALC["hdCalculator.ts<br/>閘門 / 爻色調基 / 中心通道 / 類型權威"]
         CHART["hdChart.ts<br/>本命圖與當下流日組裝"]
         REC["chartRecords.ts<br/>localStorage 檔案存讀"]
-        EPH --> CALC --> CHART
+        JPLEPH --> EPH --> CALC --> CHART
     end
 
     subgraph Data["靜態資料與資源 (src/data/ & public/)"]
@@ -83,10 +84,12 @@ flowchart TB
         CITIES["cities.ts<br/>離線城市經緯度與時區"]
         DICT["dictionary.json / crossNames.json / 通道字典.md"]
         SCFG["sceneConfig.json<br/>預設場景參數"]
+        EPHEMBIN["public/ephemeris/<br/>de442s-1900-2100.bin / chiron-1900-2100.bin"]
         ASSETS["public/models/bodygraph.glb<br/>public/assets/body-graph.svg"]
     end
 
-    subgraph Verify["自動化驗證 (scripts/)"]
+    subgraph Verify["建置與自動化驗證 (scripts/)"]
+        BEPH["build-ephemeris.mjs<br/>NASA JPL 裁切建置腳本"]
         VDATA["verify-data.mjs"]
         VCHART["verify-chart.mjs"]
     end
@@ -103,6 +106,7 @@ flowchart TB
     CALC --> MDATA
     CALC --> DICT
     CHART --> CITIES
+    EPH --> EPHEMBIN
     BG3D --> ASSETS
     BG2D --> ASSETS
     Verify -.-> Engine
@@ -147,18 +151,20 @@ flowchart TB
                          v                                       v
 +--------------------------------------------+   +----------------------------------+
 |        ENGINE 計算與存取層 src/engine/     |   |    DATA & ASSETS 資料與資源層    |
-|  - ephemeris.ts (swisseph-wasm 天體黃經)   |   |  src/data/                       |
-|      ↓                                     |   |  - mandalaData.ts / fixings.ts   |
-|  - hdCalculator.ts (閘門/爻色調基/中心通道)|-->|  - cities.ts (離線城市時區)      |
-|      ↓                                     |   |  - dictionary.json / 通道字典.md |
-|  - hdChart.ts (本命圖與當下流日組裝)       |   |  - crossNames.json               |
-|  - chartRecords.ts (localStorage 檔案存讀) |   |  - sceneConfig.json (預設參數)   |
-+---------------------+----------------------+   |  public/                         |
+|  - jplEphemeris.ts (NASA JPL DE442s/凱龍)  |   |  src/data/                       |
+|  - ephemeris.ts (30 星體/四角/88°反推)     |   |  - mandalaData.ts / fixings.ts   |
+|      ↓                                     |   |  - cities.ts (離線城市時區)      |
+|  - hdCalculator.ts (閘門/爻色調基/中心通道)|-->|  - dictionary.json / 通道字典.md |
+|      ↓                                     |   |  - crossNames.json               |
+|  - hdChart.ts (本命圖與當下流日組裝)       |   |  - sceneConfig.json (預設參數)   |
+|  - chartRecords.ts (localStorage 檔案存讀) |   |  public/                         |
++---------------------+----------------------+   |  - ephemeris/de442s+chiron.bin   |
                       ^                          |  - models/bodygraph.glb          |
                       | (npm run verify)         |  - assets/body-graph.svg         |
           +-----------+-----------+              +----------------------------------+
-          |   scripts/ 驗證層     |                               ^
-          | - verify-data.mjs     | - - - - - - - - - - - - - - - +
+          |   scripts/ 建置驗證層 |                               ^
+          | - build-ephemeris.mjs | - - - - - - - - - - - - - - - +
+          | - verify-data.mjs     |
           | - verify-chart.mjs    |
           +-----------------------+
 ```
@@ -169,7 +175,7 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    INPUT["使用者出生輸入 / 開機當下流日"] --> EPH["ephemeris.ts (swisseph-wasm)"]
+    INPUT["使用者出生輸入 / 開機當下流日"] --> EPH["ephemeris.ts + jplEphemeris.ts (NASA JPL DE442s)"]
     EPH --> CALC["hdCalculator.ts + hdChart.ts"]
     CALC --> WSTORE["useWorldStore"]
     WSTORE --> V2D["2D 視圖 (BodyGraph2DSvg / BasicMandala2D)"]
@@ -188,13 +194,13 @@ flowchart LR
 | 目錄 / 檔案 | 職責說明 |
 | :--- | :--- |
 | `src/App.tsx` | 應用外殼，統籌 2D（`FlatChartStage`）與 3D（`UniverseScene`）視圖切換、HUD、Modal 與 Leva 面板掛載 |
-| `src/engine/` | 純前端星曆與人類設計核心演算法（`ephemeris.ts`、`hdCalculator.ts`、`hdChart.ts`）與本機紀錄存取（`chartRecords.ts`） |
+| `src/engine/` | 純前端 NASA JPL DE442s＋Horizons 凱龍星曆求值器（`jplEphemeris.ts`）、30 星體與人類設計核心演算法（`ephemeris.ts`、`hdCalculator.ts`、`hdChart.ts`）與本機紀錄存取（`chartRecords.ts`） |
 | `src/store/` | Zustand 狀態中心：`useWorldStore.ts` 管理星盤與互動狀態；`useSceneConfigStore.ts` 管理可調參數並對接 `sceneConfig.json` |
 | `src/utils/appMode.ts` | 切分開發者 server（`:5178`）與玩家 server（`:5179`）執行模式，並提供零重繪效能指標匯流排 |
 | `src/world/` | Three.js / R3F 3D 場景：終極曼陀羅、巨觀九中心／36 通道物理空間（`bodyGraphPhysics.ts`）、64 閘門走廊、金探子角色、鏡頭控制器、微中子場、尺規與 `DevPerfMonitor`（`r3f-perf`） |
 | `src/components/` | 2D 平面人體圖、基礎曼陀羅、星盤結果清單、3D HUD（含空間快捷傳送）、閘門／通道資訊卡、電影待機覆蓋層、Leva 調參面板與 `DevPerfHud` |
 | `src/data/` | 曼陀羅結構常數、離線城市時區、輪迴交叉名稱、術語與通道字典、預設場景參數 JSON |
-| `public/` | 3D 人體圖模型（`models/bodygraph.glb`）與 2D 向量底圖（`assets/body-graph.svg`） |
-| `scripts/` | CI / 本機驗證腳本（`npm run verify`），檢查字典完整性與星盤計算正確性 |
+| `public/` | NASA JPL 1900–2100 精簡星曆二進位檔（`ephemeris/de442s-1900-2100.bin`、`ephemeris/chiron-1900-2100.bin`）、3D 人體圖模型（`models/bodygraph.glb`）與 2D 向量底圖（`assets/body-graph.svg`） |
+| `scripts/` | 星曆裁切建置腳本（`build-ephemeris.mjs`）與 CI / 本機驗證腳本（`npm run verify`），檢查字典完整性與星盤計算正確性 |
 | `SPEC.md` / `HANDOFF.md` / `WORLD.md` | 專案規格書、跨對話交接文件與世界觀設計文件 |
 | `AGENTS.md` | 專案協作規則（Git Commit/Push、開發日誌、創作者調參連動、商用授權檢查、架構圖自動同步） |

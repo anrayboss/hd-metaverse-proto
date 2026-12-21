@@ -131,12 +131,12 @@ export function calculateChart(
     definedCenters: [blackSun.gateInfo.centerId, redSun.gateInfo.centerId],
     activeGates,
     isFullEphemeris: false,
-    ephemerisNote: '正在等待瑞士星曆表 WASM 計算完整 30 筆天體資料…',
+    ephemerisNote: '正在載入 NASA JPL DE442s 星曆資料計算完整 30 筆天體…',
   };
 }
 
 /**
- * 完整 30 星體非同步算圖（瑞士星曆表 WASM + IANA 歷史時區 DST + 88° 二分搜尋反推）
+ * 完整 30 星體非同步算圖（NASA JPL DE442s + Horizons 凱龍靜態表 + IANA 歷史時區 DST + 88° 二分搜尋反推）
  */
 export async function calculateFullChartAsync(
   input: BirthInput,
@@ -193,7 +193,7 @@ export async function calculateFullChartAsync(
     activeGates: derived.activeGates,
     isFullEphemeris: true,
     ephemerisNote:
-      '瑞士星曆表 (Swiss Ephemeris WASM) 完整 30 筆天體（含凱龍星、黑月莉莉斯），紅太陽以二分搜尋精確退 88°。',
+      'NASA JPL DE442s 星曆＋Horizons 凱龍表（公有領域）完整 30 筆天體，紅太陽以二分搜尋精確退 88°。',
   };
 }
 
@@ -297,6 +297,6 @@ export function recordEntryToChartData(
     definedCenters: derived.definedCenters,
     activeGates: derived.activeGates,
     isFullEphemeris: true,
-    ephemerisNote: '自已存檔的瑞士星曆表 30 筆紀錄還原。',
+    ephemerisNote: '自已存檔的 NASA JPL 星曆 30 筆紀錄還原。',
   };
 }
