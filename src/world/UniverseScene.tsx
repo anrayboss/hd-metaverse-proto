@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { Canvas } from '@react-three/fiber';
+import { PerformanceMonitor } from '@react-three/drei';
 import { NeutrinoField } from './NeutrinoField';
 import { MandalaRing3D } from './MandalaRing3D';
 import { PhysiologyCorridors3D } from './PhysiologyCorridors3D';
@@ -11,23 +13,39 @@ import { getMandalaCenterZ, WorldMapPreview3D } from './WorldMapPreview3D';
 import { IS_DEV_SERVER } from '../utils/appMode';
 import { useWorldStore } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
+import { useMandalaLayersStore } from '../store/useMandalaLayersStore';
 
 export function UniverseScene() {
   const clearSelection = useWorldStore((s) => s.clearSelection);
   const theme = useWorldStore((s) => s.theme);
   const config = useSceneConfigStore((s) => s.config);
+  const graphicsQuality = useMandalaLayersStore((s) => s.graphicsQuality);
+  const [autoDpr, setAutoDpr] = useState(1.5);
   const isLight = theme === 'light';
   const bg = isLight ? '#f4f7fb' : '#05070e';
   const mandalaCenterZ = getMandalaCenterZ(config.worldMapRadius);
+
+  const effectiveDpr: number | [number, number] =
+    graphicsQuality === 'eco'
+      ? [0.75, 1]
+      : graphicsQuality === 'high'
+        ? [1.25, 2]
+        : [0.85, autoDpr];
 
   return (
     <div className="canvas-wrapper">
       <Canvas
         camera={{ position: [0, config.birdEyeHeight, mandalaCenterZ + 0.1], fov: 48, near: 0.05, far: 5000 }}
-        gl={{ antialias: true, logarithmicDepthBuffer: true }}
-        dpr={[1, 2]}
+        gl={{ antialias: graphicsQuality !== 'eco', logarithmicDepthBuffer: true }}
+        dpr={effectiveDpr}
         onPointerMissed={() => clearSelection()}
       >
+        {graphicsQuality === 'auto' && (
+          <PerformanceMonitor
+            onDecline={() => setAutoDpr((d) => Math.max(0.85, Number((d - 0.25).toFixed(2))))}
+            onIncline={() => setAutoDpr((d) => Math.min(2, Number((d + 0.25).toFixed(2))))}
+          />
+        )}
         <color attach="background" args={[bg]} />
         <fogExp2 attach="fog" args={[bg, isLight ? config.fogDensity : config.fogDensity * 2.5]} />
 

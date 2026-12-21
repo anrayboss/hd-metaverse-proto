@@ -13,7 +13,9 @@ import { useChartsStore } from '../store/useChartsStore';
 import { useViewStore, VariableDetailLevel } from '../store/useViewStore';
 import { useStageStore } from '../store/useStageStore';
 import { useDisplayDerived } from '../store/chartSelectors';
+import { useMandalaLayersStore } from '../store/useMandalaLayersStore';
 import { InfoModalRequest } from './InfoModal';
+import { MandalaLayersPanel } from './MandalaLayersPanel';
 
 const VARIABLE_LEVEL_LABELS: Array<{ level: VariableDetailLevel; label: string }> = [
   { level: 0, label: '隱藏' },
@@ -70,6 +72,7 @@ export function ChartResultPanel({
   const setShowChartDrawer = useViewStore((s) => s.setShowChartDrawer);
 
   const enterCorridorByGate = useStageStore((s) => s.enterCorridorByGate);
+  const showVariablesLayer = useMandalaLayersStore((s) => s.visibility.variables);
 
   const { derived } = useDisplayDerived();
 
@@ -407,7 +410,11 @@ export function ChartResultPanel({
             </div>
           </div>
 
+          {/* 終極曼陀羅十層分層控制＋一鍵 5% 冰山預設（參-1 / 壹-11） */}
+          <MandalaLayersPanel />
+
           {/* 四箭頭 Variables（左上=吸收、右上=動機、左下=環境、右下=視角；支援滾輪與控制 bar 切換 隱藏 / 純箭頭 / CT / CTB） */}
+          {showVariablesLayer && (
           <div
             ref={varSectionRef}
             className="hd-control-block hd-variables-section"
@@ -473,6 +480,7 @@ export function ChartResultPanel({
               })}
             </div>
           </div>
+          )}
 
           {/* 兩側星體列表（點擊任一閘門直接進走廊） */}
           <div className="hd-planets-split">
