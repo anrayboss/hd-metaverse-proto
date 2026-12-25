@@ -226,6 +226,12 @@ export function ChartResultPanel({
           <details className="hd-panel-group hd-details" open>
             <summary className="hd-details__summary">
               <span>Zen HD</span>
+              <InfoBtn
+                onClick={(e) => {
+                  e.preventDefault();
+                  onOpenInfo({ mode: 'Label', category: 'ZenHD' });
+                }}
+              />
             </summary>
 
             <div className="hd-details__body">

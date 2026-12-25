@@ -61,6 +61,7 @@ export const DEFAULT_PLANET_TOGGLES: PlanetToggles = {
 
 interface PersistedUiState {
   icebergLevel?: IcebergLevel;
+  icebergAutoCamera?: boolean;
 }
 
 function loadPersistedUiState(): PersistedUiState {
@@ -95,8 +96,10 @@ export interface ViewState {
   viewMode: ViewMode;
   variableDetailLevel: VariableDetailLevel;
   planetToggles: PlanetToggles;
-  /** 人類設計冰山層級（01–02 為 2D 平面視圖，03–11 為 3D 人體圖＋固定半徑曼陀羅） */
+  /** 人類設計冰山層級（01 為 2D 平面視圖，02–10 為 3D 人體圖＋固定半徑曼陀羅） */
   icebergLevel: IcebergLevel;
+  /** 滾動冰山卷軸時鏡頭是否自動跟著升降（false 則維持原位欣賞曼陀羅收放） */
+  icebergAutoCamera: boolean;
   /** 左上角互斥展開選單（齒輪 studio 與眼睛 eye 互斥） */
   activeTopLeftMenu: TopLeftMenu;
   /** 右上人形玩家面板 */
@@ -114,6 +117,7 @@ export interface ViewState {
   togglePlanet: (key: keyof PlanetToggles) => void;
   setIcebergLevel: (level: IcebergLevel) => void;
   stepIcebergLevel: (delta: -1 | 1) => void;
+  setIcebergAutoCamera: (enabled: boolean) => void;
   toggleTopLeftMenu: (menu: 'eye' | 'studio') => void;
   closeTopLeftMenus: () => void;
   setShowChartDrawer: (open: boolean) => void;
@@ -134,6 +138,8 @@ export const useViewStore = create<ViewState>((set, get) => ({
     persistedUi.icebergLevel <= 10
       ? persistedUi.icebergLevel
       : 10,
+  icebergAutoCamera:
+    typeof persistedUi.icebergAutoCamera === 'boolean' ? persistedUi.icebergAutoCamera : true,
   activeTopLeftMenu: null,
   showChartDrawer: false,
   showPlayerSwitchModal: false,
@@ -194,6 +200,11 @@ export const useViewStore = create<ViewState>((set, get) => ({
     if (next !== cur) {
       get().setIcebergLevel(next);
     }
+  },
+
+  setIcebergAutoCamera: (icebergAutoCamera) => {
+    savePersistedUiState({ icebergAutoCamera });
+    set({ icebergAutoCamera });
   },
 
   toggleTopLeftMenu: (menu) =>

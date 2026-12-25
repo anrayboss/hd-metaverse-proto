@@ -62,8 +62,10 @@ const QUICK_PALETTE_ITEMS: Array<{ key: keyof SceneConfig; label: string }> = [
 /** 內嵌於眼睛選單內的極簡「人類設計冰山」01→11 倒三角滾軸 */
 function EmbeddedIcebergSlider() {
   const icebergLevel = useViewStore((s) => s.icebergLevel);
+  const icebergAutoCamera = useViewStore((s) => s.icebergAutoCamera);
   const setIcebergLevel = useViewStore((s) => s.setIcebergLevel);
   const stepIcebergLevel = useViewStore((s) => s.stepIcebergLevel);
+  const setIcebergAutoCamera = useViewStore((s) => s.setIcebergAutoCamera);
   const colorIceberg = useSceneConfigStore((s) => s.config.colorIceberg);
 
   const trackRef = useRef<HTMLDivElement>(null);
@@ -109,6 +111,22 @@ function EmbeddedIcebergSlider() {
         <b>
           {activeMeta.code} {activeMeta.shortLabel}
         </b>
+      </div>
+      <div className="eye-btn-row" style={{ marginBottom: 6 }}>
+        <button
+          type="button"
+          className={`eye-chip ${icebergAutoCamera ? 'eye-chip--active' : ''}`}
+          onClick={() => setIcebergAutoCamera(true)}
+        >
+          鏡頭跟隨
+        </button>
+        <button
+          type="button"
+          className={`eye-chip ${!icebergAutoCamera ? 'eye-chip--active' : ''}`}
+          onClick={() => setIcebergAutoCamera(false)}
+        >
+          維持原位
+        </button>
       </div>
       <div className="eye-iceberg-row">
         <div

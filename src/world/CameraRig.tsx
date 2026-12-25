@@ -98,6 +98,7 @@ export function CameraRig() {
   const stage = useWorldStore((s) => s.stage);
   const chart = useWorldStore((s) => s.chart);
   const icebergLevel = useViewStore((s) => s.icebergLevel);
+  const icebergAutoCamera = useViewStore((s) => s.icebergAutoCamera);
   const prevIcebergLevelRef = useRef(icebergLevel);
   const icebergZoomTargetYRef = useRef<number | null>(null);
   const cameraFocusTarget = useWorldStore((s) => s.cameraFocusTarget);
@@ -251,24 +252,44 @@ export function CameraRig() {
     mandalaCenterZ,
   ]);
 
-  // 冰山 02→10 層級或推拉倍率變動時，若處於鳥瞰狀態，自動依目前最外層半徑平順推拉鏡頭高度
+  // 冰山 02→10 層級或推拉倍率變動時，僅於「鏡頭跟隨」模式且處於鳥瞰狀態才自動推拉鏡頭高度；「維持原位」則不移動鏡頭
   const prevZoomRatioRef = useRef(config.icebergZoomRadiusRatio);
+  const prevEntryCamYRef = useRef(config.icebergEntryCamY);
   useEffect(() => {
     const prevLevel = prevIcebergLevelRef.current;
     const prevRatio = prevZoomRatioRef.current;
+    const prevEntryY = prevEntryCamYRef.current;
     prevIcebergLevelRef.current = icebergLevel;
     prevZoomRatioRef.current = config.icebergZoomRadiusRatio;
-    if (prevLevel === icebergLevel && prevRatio === config.icebergZoomRadiusRatio) return;
-    if (prevLevel <= 1 && icebergLevel >= 2) {
-      // 01→02 由 pendingBodyGraphTopDown 直接精準定點於俯視人體圖（y = 42），不觸發外拉
+    prevEntryCamYRef.current = config.icebergEntryCamY;
+
+    if (!icebergAutoCamera) {
+      icebergZoomTargetYRef.current = null;
+      return;
+    }
+
+    const levelChanged = prevLevel !== icebergLevel;
+    const ratioChanged = prevRatio !== config.icebergZoomRadiusRatio;
+    const entryYChanged = prevEntryY !== config.icebergEntryCamY;
+    if (!levelChanged && !ratioChanged && !entryYChanged) return;
+
+    if (levelChanged && prevLevel <= 1 && icebergLevel >= 2) {
+      // 01→02 由 pendingBodyGraphTopDown 直接精準定點於俯視人體圖（y = config.icebergEntryCamY），不觸發外拉
       icebergZoomTargetYRef.current = null;
       return;
     }
     if (icebergLevel >= 2 && isBirdEyeActiveRef.current) {
-      const outerR = getIcebergOuterRadius(icebergLevel);
-      icebergZoomTargetYRef.current = Math.max(42, outerR * config.icebergZoomRadiusRatio);
+      if (entryYChanged && icebergLevel === 2) {
+        icebergZoomTargetYRef.current = config.icebergEntryCamY;
+      } else {
+        const outerR = getIcebergOuterRadius(icebergLevel);
+        icebergZoomTargetYRef.current = Math.max(
+          config.icebergEntryCamY,
+          outerR * config.icebergZoomRadiusRatio
+        );
+      }
     }
-  }, [icebergLevel, config.icebergZoomRadiusRatio]);
+  }, [icebergLevel, icebergAutoCamera, config.icebergZoomRadiusRatio, config.icebergEntryCamY]);
 
   // 掛載時立即把鏡頭與 OrbitControls target 對準曼陀羅版塊中心
   useEffect(() => {
@@ -291,20 +312,22 @@ export function CameraRig() {
     const controls = controlsRef.current;
     if (!controls) return;
 
-    // 02 平面 → 03 立體瞬切：在常駐 Canvas 的第一幀立即將鏡頭定於中央人體圖正上方俯視（不拉遠到整個曼陀羅）
+    // 01 平面 → 02 立體瞬切：在「鏡頭跟隨」模式下立即定於中央人體圖正上方俯視；「維持原位」則保留原本任意鏡頭位置
     if (useStageStore.getState().consumeBodyGraphTopDown()) {
-      camera.position.set(0, 42, mandalaCenterZ + 0.05);
-      controls.target.set(0, 0, mandalaCenterZ);
-      controls.update();
-      isBirdEyeActiveRef.current = true;
-      freeRoamGlideRef.current = false;
-      resumingFlightRef.current = false;
-      icebergZoomTargetYRef.current = null;
-      prevModeRef.current = 'free-roam';
-      if (useStageStore.getState().stage !== 'free-roam') {
-        useStageStore.setState({ stage: 'free-roam', interiorSpace: null, cameraFocusTarget: null });
+      if (icebergAutoCamera) {
+        camera.position.set(0, config.icebergEntryCamY, mandalaCenterZ + 0.05);
+        controls.target.set(0, 0, mandalaCenterZ);
+        controls.update();
+        isBirdEyeActiveRef.current = true;
+        freeRoamGlideRef.current = false;
+        resumingFlightRef.current = false;
+        icebergZoomTargetYRef.current = null;
+        prevModeRef.current = 'free-roam';
+        if (useStageStore.getState().stage !== 'free-roam') {
+          useStageStore.setState({ stage: 'free-roam', interiorSpace: null, cameraFocusTarget: null });
+        }
+        return;
       }
-      return;
     }
 
     const currentMode: RigMode = interiorSpace

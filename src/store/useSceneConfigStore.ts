@@ -113,6 +113,7 @@ export interface SceneConfig {
   centerPointLightIntensity: number;
   fogDensity: number;
   birdEyeHeight: number;
+  icebergEntryCamY: number;
   icebergZoomRadiusRatio: number;
   bodyGraphCamY: number;
   bodyGraphCamZ: number;
@@ -231,6 +232,7 @@ export const DEFAULT_SCENE_CONFIG: SceneConfig = {
   gateNumberFontWeight: rawInitial.gateNumberFontWeight ?? 900,
   gateNumberStrokeWidth: rawInitial.gateNumberStrokeWidth ?? 4.5,
   gateNumberRingWidth: rawInitial.gateNumberRingWidth ?? 4.4,
+  icebergEntryCamY: rawInitial.icebergEntryCamY ?? 42,
   icebergZoomRadiusRatio: rawInitial.icebergZoomRadiusRatio ?? 2.15,
   colorIceberg: rawInitial.colorIceberg ?? '#38bdf8',
   gateDigitOffsets: { ...(rawInitial.gateDigitOffsets ?? {}) },
