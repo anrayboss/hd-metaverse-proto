@@ -1,9 +1,9 @@
 /**
  * 01 市面人類圖 3D 水平地板排版（桌機橫向 / 手機直向自適應，僅 3 Draw Calls）
  *
- * - 桌機版（width >= height）：[Design 左欄] | [中央 3D 人體圖] | [Personality 右欄] | [主屬性表]
- * - 手機版（width < height）：上方 [Design | 中央 3D 人體圖 | Personality]，下方 [主屬性表]
- * - 全部以高解析 CanvasTexture 壓貼在水平地板上（無四箭頭、零 DOM 裸露），滑向 02 Zen HD 即自動收起
+ * - 全部採用市面版傳統術語（顯示者／生產者／顯示生產者／投射者／反映者、一分人／二分人、情緒型權威等）
+ * - 主屬性表下方完整呈現截圖中的「四箭頭詳細資料」表（箭頭1 養、箭頭2 居、箭頭3 觀、箭頭4 念）
+ * - 3D 人體圖上方四箭頭於 01 層級強制只顯示純箭頭（由 BodyGraph3D 連動）
  */
 import { useEffect, useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
@@ -16,16 +16,50 @@ import {
   PLANET_ORDER_CORE,
   PLANET_SYMBOLS,
   PlanetaryActivation,
-  TERM_MAP,
+  VariableArrow,
 } from '../engine/hdCalculator';
 
-const NOT_SELF_BY_TYPE: Record<string, string> = {
+/** 市面人類圖傳統術語對照表 */
+const MARKET_TERM_MAP: Record<string, string> = {
+  Manifestor: '顯示者',
+  Generator: '生產者',
+  'Manifesting Generator': '顯示生產者',
+  Projector: '投射者',
+  Reflector: '反映者',
+  'No Definition': '無定義',
+  'Single Definition': '一分人',
+  'Split Definition': '二分人',
+  'Triple Split Definition': '三分人',
+  'Quadruple Split Definition': '四分人',
+  'Emotional - Solar Plexus': '情緒型權威',
+  Sacral: '薦骨型權威',
+  Splenic: '直覺型權威',
+  Ego: '意志力型權威',
+  'Self Projected': '自我投射型權威',
+  Mental: '環境型權威',
+  Lunar: '月亮型權威',
+  None: '無內在權威',
+  'To Inform': '告知',
+  'To Respond - Generator': '等待回應',
+  'To Respond - Manifesting Generator': '等待回應並告知',
+  'Wait for the Invitation': '等待被邀請',
+  'Wait a Lunar Cycle': '等待一個月亮週期',
+};
+
+const MARKET_NOT_SELF_MAP: Record<string, string> = {
   Manifestor: '憤怒',
   Generator: '挫敗',
   'Manifesting Generator': '挫敗',
   Projector: '苦澀',
   Reflector: '失望',
 };
+
+function toMarketCrossName(crossZh: string): string {
+  return crossZh
+    .replace(/^個人主題之/, '右角度交叉之')
+    .replace(/^固定主題之/, '並列交叉之')
+    .replace(/^人際主題之/, '左角度交叉之');
+}
 
 function getFixingMark(state: PlanetaryActivation['fixingState']): string {
   if (state === 'Exalted') return '▲';
@@ -49,7 +83,6 @@ function buildPlanetColumnTexture(
   if (ctx) {
     ctx.clearRect(0, 0, w, h);
 
-    // 卡片底色與細外框
     ctx.fillStyle = isLight ? 'rgba(255, 255, 255, 0.96)' : 'rgba(15, 23, 42, 0.92)';
     ctx.strokeStyle = isLight ? '#cbd5e1' : '#334155';
     ctx.lineWidth = 4;
@@ -58,7 +91,6 @@ function buildPlanetColumnTexture(
     ctx.fill();
     ctx.stroke();
 
-    // 頂部標頭色條（Design / Personality）
     const grad = ctx.createLinearGradient(0, 8, 0, 82);
     if (side === 'design') {
       grad.addColorStop(0, isLight ? '#fee2e2' : '#7f1d1d');
@@ -78,7 +110,6 @@ function buildPlanetColumnTexture(
     ctx.textBaseline = 'middle';
     ctx.fillText(side === 'design' ? 'Design' : 'Personality', w / 2, 48);
 
-    // 13 顆核心星體列
     const startY = 122;
     const rowH = 74;
     PLANET_ORDER_CORE.forEach((body, idx) => {
@@ -91,7 +122,6 @@ function buildPlanetColumnTexture(
 
       ctx.textBaseline = 'middle';
       if (side === 'design') {
-        // 左欄 Design：符號在左、數字在中、▲▼在右
         ctx.fillStyle = '#c27824';
         ctx.font = '700 42px "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif';
         ctx.textAlign = 'center';
@@ -109,7 +139,6 @@ function buildPlanetColumnTexture(
           ctx.fillText(fix, 268, cy);
         }
       } else {
-        // 右欄 Personality：▲▼在左、數字在中、符號在右
         if (fix) {
           ctx.fillStyle = isLight ? '#0f172a' : '#f8fafc';
           ctx.font = '700 24px sans-serif';
@@ -146,10 +175,11 @@ function buildInfoTableTexture(params: {
   strategyText: string;
   notSelfText: string;
   crossText: string;
+  variables: VariableArrow[];
   isLight: boolean;
 }): THREE.CanvasTexture {
   const w = 1024;
-  const h = 760;
+  const h = 1220;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -163,7 +193,6 @@ function buildInfoTableTexture(params: {
 
     ctx.clearRect(0, 0, w, h);
 
-    // 卡片底
     ctx.fillStyle = bgCard;
     ctx.strokeStyle = borderCol;
     ctx.lineWidth = 3;
@@ -174,14 +203,14 @@ function buildInfoTableTexture(params: {
 
     // 頂部標題
     ctx.fillStyle = textMain;
-    ctx.font = '700 46px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+    ctx.font = '700 44px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(params.title, w / 2, 74);
+    ctx.fillText(params.title, w / 2, 70);
 
     const x0 = 36;
     const tblW = w - 72;
-    const colW = tblW / 3;
+    const col3W = tblW / 3;
 
     const drawHeaderRow = (y: number, rowH: number, labels: string[]) => {
       ctx.fillStyle = bgHeader;
@@ -190,14 +219,15 @@ function buildInfoTableTexture(params: {
       ctx.lineWidth = 2;
       ctx.strokeRect(x0, y, tblW, rowH);
       ctx.fillStyle = textMain;
-      ctx.font = '700 30px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+      ctx.font = '700 29px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       if (labels.length === 1) {
         ctx.fillText(labels[0], x0 + tblW / 2, y + rowH / 2);
       } else {
+        const cw = tblW / labels.length;
         labels.forEach((lbl, i) => {
-          ctx.fillText(lbl, x0 + colW * i + colW / 2, y + rowH / 2);
+          ctx.fillText(lbl, x0 + cw * i + cw / 2, y + rowH / 2);
         });
       }
     };
@@ -211,28 +241,63 @@ function buildInfoTableTexture(params: {
       ctx.fillStyle = textSub;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      ctx.font = '600 28px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
       if (values.length === 1) {
-        ctx.font = '600 30px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
         ctx.fillText(values[0], x0 + tblW / 2, y + rowH / 2, tblW - 36);
       } else {
+        const cw = tblW / values.length;
         values.forEach((val, i) => {
-          ctx.font = '600 30px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
-          ctx.fillText(val, x0 + colW * i + colW / 2, y + rowH / 2, colW - 24);
+          ctx.fillText(val, x0 + cw * i + cw / 2, y + rowH / 2, cw - 20);
         });
       }
     };
 
-    // Row 1: 類型 / 人生角色 / 定義
-    drawHeaderRow(130, 76, ['類型', '人生角色', '定義']);
-    drawValueRow(206, 108, [params.typeText, params.profileText, params.defText]);
+    // 主屬性表（市面版術語）
+    drawHeaderRow(122, 68, ['類型', '人生角色', '定義']);
+    drawValueRow(190, 96, [params.typeText, params.profileText, params.defText]);
 
-    // Row 2: 內在權威 / 策略 / 非自己主題
-    drawHeaderRow(314, 76, ['內在權威', '策略', '非自己主題']);
-    drawValueRow(390, 108, [params.authText, params.strategyText, params.notSelfText]);
+    drawHeaderRow(286, 68, ['內在權威', '策略', '非自己主題']);
+    drawValueRow(354, 96, [params.authText, params.strategyText, params.notSelfText]);
 
-    // Row 3: 輪迴交叉
-    drawHeaderRow(498, 76, ['輪迴交叉']);
-    drawValueRow(574, 128, [params.crossText]);
+    drawHeaderRow(450, 68, ['輪迴交叉']);
+    drawValueRow(518, 108, [params.crossText]);
+
+    // 四箭頭詳細資料表（箭頭1 養、箭頭2 居、箭頭3 觀、箭頭4 念）
+    const byPos = new Map(params.variables.map((v) => [v.position, v]));
+    const arrowSpecs: Array<{ pos: VariableArrow['position']; label: string; code: string }> = [
+      { pos: 'tl', label: '箭頭1', code: '養' },
+      { pos: 'bl', label: '箭頭2', code: '居' },
+      { pos: 'br', label: '箭頭3', code: '觀' },
+      { pos: 'tr', label: '箭頭4', code: '念' },
+    ];
+
+    const vTop = 666;
+    drawHeaderRow(vTop, 68, ['四箭頭詳細資料']);
+    drawHeaderRow(vTop + 68, 66, ['箭頭位置', '代號', '顏色', '調性', '基準']);
+
+    // 畫 5 欄垂直線＋4 列數值
+    arrowSpecs.forEach((spec, i) => {
+      const v = byPos.get(spec.pos);
+      const ry = vTop + 134 + i * 94;
+      drawValueRow(ry, 94, [
+        spec.label,
+        spec.code,
+        v ? String(v.color) : '—',
+        v ? String(v.tone) : '—',
+        v ? String(v.base) : '—',
+      ]);
+    });
+
+    // 補齊主表 3 欄細隔線（讓表頭與數值列看起來更像官方表格）
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 1.5;
+    for (let c = 1; c < 3; c++) {
+      const lx = x0 + col3W * c;
+      ctx.beginPath();
+      ctx.moveTo(lx, 122);
+      ctx.lineTo(lx, 450);
+      ctx.stroke();
+    }
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -269,13 +334,14 @@ export function MarketFloorLayout3D() {
     if (!active || !derived) return null;
     return buildInfoTableTexture({
       title: chart.name === '當下流日' ? '當下流日' : `${chart.name}的人類圖`,
-      typeText: TERM_MAP[derived.Type] || derived.Type,
-      profileText: derived.Profile,
-      defText: TERM_MAP[derived.Definition] || derived.Definition,
-      authText: TERM_MAP[derived.Authority] || derived.Authority,
-      strategyText: TERM_MAP[derived.Strategy] || derived.Strategy,
-      notSelfText: NOT_SELF_BY_TYPE[derived.Type] || '—',
-      crossText: derived.CrossChinese,
+      typeText: MARKET_TERM_MAP[derived.Type] || derived.Type,
+      profileText: derived.Profile.replace(/\s+/g, ''),
+      defText: MARKET_TERM_MAP[derived.Definition] || derived.Definition,
+      authText: MARKET_TERM_MAP[derived.Authority] || derived.Authority,
+      strategyText: MARKET_TERM_MAP[derived.Strategy] || derived.Strategy,
+      notSelfText: MARKET_NOT_SELF_MAP[derived.Type] || '—',
+      crossText: toMarketCrossName(derived.CrossChinese),
+      variables: derived.variables,
       isLight,
     });
   }, [active, derived, chart.name, isLight]);
@@ -296,10 +362,10 @@ export function MarketFloorLayout3D() {
   const colH = colW * (1120 / 320); // ~25.9 * s
   const offsetX = config.marketTableOffsetX * s;
 
-  const infoW = (isPortrait ? 31.0 : 28.0) * s;
-  const infoH = infoW * (760 / 1024);
+  const infoW = (isPortrait ? 31.0 : 27.5) * s;
+  const infoH = infoW * (1220 / 1024);
   const infoPos: [number, number, number] = isPortrait
-    ? [0, y, 25.5 * s]
+    ? [0, y, 31.5 * s]
     : [offsetX + colW * 0.5 + infoW * 0.5 + 2.4 * s, y, 0];
 
   const showDesign = viewMode === 0 || viewMode === 1;
@@ -323,7 +389,7 @@ export function MarketFloorLayout3D() {
         </mesh>
       )}
 
-      {/* 市面主屬性表格（桌機在右側、手機在下方，壓在水平地板上，無四箭頭） */}
+      {/* 市面主屬性表格＋四箭頭詳細資料表（桌機在右側、手機在下方，壓在水平地板上） */}
       {infoTex && (
         <mesh position={infoPos} rotation={[-Math.PI / 2, 0, 0]} renderOrder={5}>
           <planeGeometry args={[infoW, infoH]} />

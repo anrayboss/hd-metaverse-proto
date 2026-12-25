@@ -3,12 +3,12 @@
  *
  * - 與開發者服左上齒輪（🔧）按鈕互斥（由 useViewStore.activeTopLeftMenu 控制）
  * - 內部兩個資料夾互斥展開（開一個自動關另一個）：
- *   1. 📁 檢視與分層：視角切換、行星切換、四箭頭切換、立體中心環切換(checkbox)、人類設計冰山縱向滾軸
- *   2. 📁 前端調色盤：核心配色與九中心（名稱完全對齊中央人體圖九中心）＋一鍵重設
+ *   1. 📁 檢視與分層：視角切換、行星切換、四箭頭切換、立體中心環切換(checkbox)、人類設計冰山 01→08 滾軸（含 ☰ 漢堡拖曳改層次排序）
+ *   2. 📁 前端調色盤：核心配色與九中心（名稱完全對齊中央人體圖中心房間名稱）＋一鍵重設
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ICEBERG_LEVELS,
+  buildIcebergStepList,
   IcebergLevel,
   useViewStore,
   VariableDetailLevel,
@@ -17,8 +17,6 @@ import { SceneConfig, useSceneConfigStore } from '../store/useSceneConfigStore';
 import { PlanetToggles, ViewMode } from '../engine/hdCalculator';
 
 type EyeFolder = 'view' | 'palette' | null;
-
-const VISIBLE_ICEBERG_LEVELS = ICEBERG_LEVELS.filter((m) => m.level >= 1);
 
 const VIEW_MODES: Array<{ mode: ViewMode; label: string }> = [
   { mode: 0, label: '無意識' },
@@ -60,15 +58,21 @@ const QUICK_PALETTE_ITEMS: Array<{ key: keyof SceneConfig; label: string }> = [
   { key: 'colorCenterRoot', label: '根中心' },
 ];
 
-/** 內嵌於眼睛選單內的「人類設計冰山」倒三角縱向滾軸 */
+/** 內嵌於眼睛選單內的「人類設計冰山」01→08 倒三角滾軸＋☰ 漢堡拖曳排序 */
 function EmbeddedIcebergSlider() {
   const icebergLevel = useViewStore((s) => s.icebergLevel);
+  const mandalaLayerOrder = useViewStore((s) => s.mandalaLayerOrder);
   const setIcebergLevel = useViewStore((s) => s.setIcebergLevel);
   const stepIcebergLevel = useViewStore((s) => s.stepIcebergLevel);
+  const reorderMandalaLayers = useViewStore((s) => s.reorderMandalaLayers);
 
+  const steps = useMemo(() => buildIcebergStepList(mandalaLayerOrder), [mandalaLayerOrder]);
   const trackRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const [dragging, setDragging] = useState(false);
+  const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const [draggingTrack, setDraggingTrack] = useState(false);
+  const [draggingOrderIdx, setDraggingOrderIdx] = useState<number | null>(null);
+  const dragOrderIdxRef = useRef<number | null>(null);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -86,20 +90,62 @@ function EmbeddedIcebergSlider() {
     return () => el.removeEventListener('wheel', onWheel);
   }, [stepIcebergLevel]);
 
-  const activeLevel = Math.max(1, Math.min(7, icebergLevel)) as IcebergLevel;
-  const activeMeta =
-    VISIBLE_ICEBERG_LEVELS.find((m) => m.level === activeLevel) ?? VISIBLE_ICEBERG_LEVELS[0];
-  const ratio = (activeLevel - 1) / (VISIBLE_ICEBERG_LEVELS.length - 1);
+  const activeLevel = Math.max(1, Math.min(8, icebergLevel)) as IcebergLevel;
+  const activeMeta = steps.find((m) => m.level === activeLevel) ?? steps[0];
+  const ratio = (activeLevel - 1) / (steps.length - 1);
 
   const updateFromClientY = (clientY: number) => {
     const el = trackRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const t = Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
-    const idx = Math.round(t * (VISIBLE_ICEBERG_LEVELS.length - 1));
-    const target = VISIBLE_ICEBERG_LEVELS[idx];
+    const idx = Math.round(t * (steps.length - 1));
+    const target = steps[idx];
     if (target && target.level !== activeLevel) {
       setIcebergLevel(target.level);
+    }
+  };
+
+  // ☰ 漢堡拖曳排序（僅對 03～08 曼陀羅層生效，即時由內向外重排 3D 環）
+  const handleHamburgerDown = (e: React.PointerEvent<HTMLSpanElement>, orderIdx: number) => {
+    e.stopPropagation();
+    e.preventDefault();
+    dragOrderIdxRef.current = orderIdx;
+    setDraggingOrderIdx(orderIdx);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleHamburgerMove = (e: React.PointerEvent<HTMLSpanElement>) => {
+    const curOrderIdx = dragOrderIdxRef.current;
+    if (curOrderIdx === null) return;
+    e.stopPropagation();
+    const y = e.clientY;
+    // 掃描 03..08 對應列（row index = orderIdx + 2）
+    for (let oi = 0; oi < mandalaLayerOrder.length; oi++) {
+      const rowEl = rowRefs.current[oi + 2];
+      if (!rowEl) continue;
+      const rect = rowEl.getBoundingClientRect();
+      if (y >= rect.top && y <= rect.bottom && oi !== curOrderIdx) {
+        reorderMandalaLayers(curOrderIdx, oi);
+        dragOrderIdxRef.current = oi;
+        setDraggingOrderIdx(oi);
+        break;
+      }
+    }
+  };
+
+  const handleHamburgerUp = (e: React.PointerEvent<HTMLSpanElement>) => {
+    if (dragOrderIdxRef.current === null) return;
+    dragOrderIdxRef.current = null;
+    setDraggingOrderIdx(null);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
     }
   };
 
@@ -115,17 +161,17 @@ function EmbeddedIcebergSlider() {
         <div
           ref={trackRef}
           className={`iceberg-slider__track iceberg-slider__track--compact ${
-            dragging ? 'iceberg-slider__track--dragging' : ''
+            draggingTrack ? 'iceberg-slider__track--dragging' : ''
           }`}
           role="slider"
           aria-label="人類設計冰山層級"
           aria-valuemin={1}
-          aria-valuemax={7}
+          aria-valuemax={8}
           aria-valuenow={activeLevel}
           aria-valuetext={`${activeMeta.code} ${activeMeta.label}`}
           onPointerDown={(e) => {
             e.stopPropagation();
-            setDragging(true);
+            setDraggingTrack(true);
             try {
               e.currentTarget.setPointerCapture(e.pointerId);
             } catch {
@@ -134,42 +180,42 @@ function EmbeddedIcebergSlider() {
             updateFromClientY(e.clientY);
           }}
           onPointerMove={(e) => {
-            if (!dragging) return;
+            if (!draggingTrack) return;
             e.stopPropagation();
             updateFromClientY(e.clientY);
           }}
           onPointerUp={(e) => {
-            if (!dragging) return;
-            setDragging(false);
+            if (!draggingTrack) return;
+            setDraggingTrack(false);
             try {
               e.currentTarget.releasePointerCapture(e.pointerId);
             } catch {
               // ignore
             }
           }}
-          onPointerCancel={() => setDragging(false)}
+          onPointerCancel={() => setDraggingTrack(false)}
         >
           <svg
             className="iceberg-slider__triangle"
-            viewBox="0 0 44 176"
+            viewBox="0 0 44 204"
             preserveAspectRatio="none"
             aria-hidden="true"
           >
             <defs>
               <linearGradient id="eyeIcebergGrad" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="rgba(186, 230, 253, 0.72)" />
-                <stop offset="25%" stopColor="rgba(56, 189, 248, 0.42)" />
+                <stop offset="22%" stopColor="rgba(56, 189, 248, 0.42)" />
                 <stop offset="100%" stopColor="rgba(15, 23, 42, 0.65)" />
               </linearGradient>
             </defs>
-            <polygon points="22,4 40,172 4,172" fill="url(#eyeIcebergGrad)" />
+            <polygon points="22,4 40,200 4,200" fill="url(#eyeIcebergGrad)" />
           </svg>
 
-          {VISIBLE_ICEBERG_LEVELS.map((m, idx) => {
-            const topPct = (idx / (VISIBLE_ICEBERG_LEVELS.length - 1)) * 100;
+          {steps.map((m, idx) => {
+            const topPct = (idx / (steps.length - 1)) * 100;
             return (
               <span
-                key={m.level}
+                key={m.code}
                 className={`iceberg-slider__dot ${m.level <= activeLevel ? 'iceberg-slider__dot--active' : ''}`}
                 style={{ top: `${topPct}%` }}
               />
@@ -181,20 +227,39 @@ function EmbeddedIcebergSlider() {
           </div>
         </div>
 
-        {/* 右側層級快速點選列表 */}
+        {/* 右側層級刻度文字框（無 hover 標籤，最右側附 ☰ 漢堡拖曳排序把手） */}
         <div className="eye-iceberg-ticks">
-          {VISIBLE_ICEBERG_LEVELS.map((m) => (
-            <button
-              key={m.level}
-              type="button"
-              className={`eye-iceberg-tick ${m.level === activeLevel ? 'eye-iceberg-tick--active' : ''}`}
-              onClick={() => setIcebergLevel(m.level)}
-              title={m.summary}
-            >
-              <span className="eye-iceberg-tick__code">{m.code}</span>
-              <span>{m.label}</span>
-            </button>
-          ))}
+          {steps.map((m, rowIdx) => {
+            const orderIdx = rowIdx >= 2 ? rowIdx - 2 : -1;
+            const isDraggingThis = orderIdx >= 0 && draggingOrderIdx === orderIdx;
+            return (
+              <div
+                key={m.layerKey ?? m.code}
+                ref={(el) => {
+                  rowRefs.current[rowIdx] = el;
+                }}
+                className={`eye-iceberg-tick ${m.level === activeLevel ? 'eye-iceberg-tick--active' : ''} ${
+                  isDraggingThis ? 'eye-iceberg-tick--dragging' : ''
+                }`}
+                onClick={() => setIcebergLevel(m.level)}
+              >
+                <span className="eye-iceberg-tick__code">{m.code}</span>
+                <span className="eye-iceberg-tick__label">{m.label}</span>
+                <span
+                  className={`eye-iceberg-tick__grip ${orderIdx < 0 ? 'eye-iceberg-tick__grip--fixed' : ''}`}
+                  onPointerDown={
+                    orderIdx >= 0 ? (e) => handleHamburgerDown(e, orderIdx) : undefined
+                  }
+                  onPointerMove={orderIdx >= 0 ? handleHamburgerMove : undefined}
+                  onPointerUp={orderIdx >= 0 ? handleHamburgerUp : undefined}
+                  onPointerCancel={orderIdx >= 0 ? handleHamburgerUp : undefined}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  ☰
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
@@ -229,7 +294,6 @@ export function PlayerEyeMenu() {
         type="button"
         className={`player-icon-btn ${open ? 'player-icon-btn--active' : ''}`}
         onClick={() => toggleTopLeftMenu('eye')}
-        title="檢視與視覺控制（視角／行星／四箭頭／立體中心環／冰山分層／調色盤）"
         aria-label="檢視與視覺控制"
         aria-expanded={open}
       >
@@ -312,7 +376,7 @@ export function PlayerEyeMenu() {
                   <span>顯示外環 64 顆立體中心環</span>
                 </label>
 
-                {/* 人類設計冰山縱向滾軸 */}
+                {/* 人類設計冰山 01→08 縱向滾軸＋☰ 漢堡拖曳排序 */}
                 <EmbeddedIcebergSlider />
               </div>
             )}

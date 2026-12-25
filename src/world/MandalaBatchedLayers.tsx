@@ -34,10 +34,12 @@ function getCameraHorizontalTextZRot(camera: THREE.Camera): number {
  * 1. 64 閘門易經六爻合併單一 BufferGeometry（1 Draw Call，取代 ~576 個獨立 Mesh）
  */
 export function BatchedHexagrams3D({
+  radius = RING_RADII.hexagram,
   y,
   scale,
   color,
 }: {
+  radius?: number;
   y: number;
   scale: number;
   color: string;
@@ -85,8 +87,8 @@ export function BatchedHexagrams3D({
 
     for (const gate of MANDALA_GATES) {
       const angle3D = gate.angleRad + MANDALA_3D_ANGLE_OFFSET;
-      const cx = Math.cos(angle3D) * RING_RADII.hexagram;
-      const cz = Math.sin(angle3D) * RING_RADII.hexagram;
+      const cx = Math.cos(angle3D) * radius;
+      const cz = Math.sin(angle3D) * radius;
       // Same orientation as original GateHexagram: rotation={[0, -angle3D + Math.PI / 2, 0]}
       const rotY = -angle3D + Math.PI / 2;
 
@@ -105,7 +107,7 @@ export function BatchedHexagrams3D({
     geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geom.computeBoundingSphere();
     return geom;
-  }, [scale]);
+  }, [radius, scale]);
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
@@ -121,10 +123,12 @@ export function BatchedHexagrams3D({
  *    維持跟隨鏡頭水平旋轉不倒立、零萬向鎖。
  */
 export function BatchedGateNumbers3D({
+  radius = RING_RADII.gateNumber,
   y,
   size,
   isLight,
 }: {
+  radius?: number;
   y: number;
   size: number;
   isLight: boolean;
@@ -212,15 +216,15 @@ export function BatchedGateNumbers3D({
     () =>
       MANDALA_GATES.map((g) => {
         const a = g.angleRad + MANDALA_3D_ANGLE_OFFSET;
-        return [Math.cos(a) * RING_RADII.gateNumber, Math.sin(a) * RING_RADII.gateNumber] as const;
+        return [Math.cos(a) * radius, Math.sin(a) * radius] as const;
       }),
-    []
+    [radius]
   );
 
-  // Force matrix refresh when y or size changes
+  // Force matrix refresh when radius, y, or size changes
   useEffect(() => {
     lastRotRef.current = Number.NaN;
-  }, [y, size]);
+  }, [radius, y, size]);
 
   useFrame(({ camera }) => {
     const mesh = meshRef.current;
@@ -286,9 +290,11 @@ function createSingleDnaTexture(ch: string): THREE.CanvasTexture {
 }
 
 export function BatchedDnaBases3D({
+  innerRadius = RING_RADII.base,
   y,
   baseTextSize,
 }: {
+  innerRadius?: number;
   y: number;
   baseTextSize: number;
 }) {
@@ -305,7 +311,7 @@ export function BatchedDnaBases3D({
       chars.forEach((ch, idx) => {
         const arr = byChar[ch];
         if (!arr) return;
-        const r = RING_RADII.base + idx * baseRingStep;
+        const r = innerRadius + idx * baseRingStep;
         // Same orientation as original: group rotY = -angle3D - PI/2, child rotX = -PI/2
         const m = new THREE.Matrix4();
         const qY = new THREE.Quaternion().setFromAxisAngle(
@@ -326,7 +332,7 @@ export function BatchedDnaBases3D({
       });
     }
     return byChar;
-  }, [y, tileSize, baseRingStep]);
+  }, [innerRadius, y, tileSize, baseRingStep]);
 
   const textures = useMemo(() => {
     const out: Record<string, THREE.CanvasTexture> = {};
@@ -403,7 +409,13 @@ function DnaCharInstancedGroup({
 /**
  * 4. 64 閘門密碼子珠（含雙球＋短 bar）合併為 2 顆 InstancedMesh（2 Draw Calls，取代 ~80 個 Mesh）
  */
-export function BatchedCodonTokens3D({ y }: { y: number }) {
+export function BatchedCodonTokens3D({
+  radius = RING_RADII.codonToken,
+  y,
+}: {
+  radius?: number;
+  y: number;
+}) {
   const sphereRef = useRef<THREE.InstancedMesh>(null);
   const barRef = useRef<THREE.InstancedMesh>(null);
 
@@ -413,8 +425,8 @@ export function BatchedCodonTokens3D({ y }: { y: number }) {
 
     for (const gate of MANDALA_GATES) {
       const angle3D = gate.angleRad + MANDALA_3D_ANGLE_OFFSET;
-      const cx = Math.cos(angle3D) * RING_RADII.codonToken;
-      const cz = Math.sin(angle3D) * RING_RADII.codonToken;
+      const cx = Math.cos(angle3D) * radius;
+      const cz = Math.sin(angle3D) * radius;
       const col = new THREE.Color(gate.codonColor);
 
       if (DOUBLE_ORB_CODON_RINGS.has(gate.codonRing)) {
@@ -450,7 +462,7 @@ export function BatchedCodonTokens3D({ y }: { y: number }) {
     }
 
     return { spheres: sList, bars: bList };
-  }, [y]);
+  }, [radius, y]);
 
   const sphereGeom = useMemo(() => new THREE.SphereGeometry(1, 12, 12), []);
   const barGeom = useMemo(() => new THREE.CylinderGeometry(0.14, 0.14, 0.92, 10), []);

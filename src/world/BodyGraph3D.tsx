@@ -13,6 +13,7 @@ import {
 } from '../data/mandalaData';
 import { VariableArrow, ViewMode } from '../engine/hdCalculator';
 import { ChannelCardItem, useWorldStore, VariableDetailLevel } from '../store/useWorldStore';
+import { useViewStore } from '../store/useViewStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { getMandalaCenterZ } from './WorldMapPreview3D';
 import {
@@ -1927,7 +1928,11 @@ export function BodyGraph3D() {
   const chart = useWorldStore((s) => s.chart);
   const viewMode = useWorldStore((s) => s.viewMode);
   const variableDetailLevel = useWorldStore((s) => s.variableDetailLevel);
+  const icebergLevel = useViewStore((s) => s.icebergLevel);
   const planetToggles = useWorldStore((s) => s.planetToggles);
+  // 01 市面人類圖層級：3D 四箭頭強制只顯示純箭頭（詳細數值由地板右側／下方「四箭頭詳細資料」表呈現）
+  const effectiveVariableDetailLevel: VariableDetailLevel =
+    icebergLevel === 1 ? 1 : variableDetailLevel;
   const selected = useWorldStore((s) => s.selected);
   const interiorSpace = useWorldStore((s) => s.interiorSpace);
   const selectCenter = useWorldStore((s) => s.selectCenter);
@@ -1957,7 +1962,7 @@ export function BodyGraph3D() {
             activeGates={chart.activeGates}
             variables={chart.derived?.variables ?? []}
             viewMode={viewMode}
-            variableDetailLevel={variableDetailLevel}
+            variableDetailLevel={effectiveVariableDetailLevel}
             showNodes={planetToggles.nodes}
             isLight={isLight}
             yOffset={config.bodyGraphFlatY}

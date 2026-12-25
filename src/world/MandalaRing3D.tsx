@@ -19,7 +19,7 @@ import {
   TERM_MAP,
 } from '../engine/hdCalculator';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
-import { useViewStore } from '../store/useViewStore';
+import { MandalaLayerKey, useViewStore } from '../store/useViewStore';
 import { useDisplayDerived } from '../store/chartSelectors';
 import { avatarState } from './avatarState';
 import {
@@ -851,9 +851,108 @@ function ZenHdFlatCard({
   );
 }
 
+interface RingBandSlot {
+  rIn: number;
+  rOut: number;
+  rMid: number;
+}
+
+interface DynamicRingLayout {
+  discRadius: number;
+  outerContentRadius: number;
+  lineBlockBands: Array<[number, number]>;
+  bands64: Array<[number, number]>;
+  ringCircles: Array<{ r: number; w: number }>;
+  zodiac?: RingBandSlot;
+  gateNumber?: RingBandSlot;
+  hexagram?: RingBandSlot;
+  quadrant?: RingBandSlot;
+  trigram?: RingBandSlot;
+  godhead?: RingBandSlot;
+  dnaBase?: RingBandSlot;
+  codon?: RingBandSlot;
+  centerBlock?: RingBandSlot;
+}
+
 /**
- * 大阪世博「大屋根」扁平厚圓環（10 層同心圓 + 64 等分 1/64 閘門放射分界線）
- * - 依「人類設計冰山」層級 01→07 與立體中心環獨立開關漸進顯隱
+ * 依冰山顯示層級與使用者自訂層次排序（mandalaLayerOrder），由內向外即時運算各環半徑，
+ * 不留空白斷層，底盤與所有分割線自動縮放貼合。
+ */
+function computeDynamicRingLayout(
+  icebergLevel: number,
+  layerOrder: MandalaLayerKey[],
+  showCenterMarkerRing: boolean
+): DynamicRingLayout {
+  const lineBlockBands: Array<[number, number]> = [[32.5, 34.5]];
+  const bands64: Array<[number, number]> = [[RING_RADII.atriumMax, 34.5]];
+  const ringCircles: Array<{ r: number; w: number }> = [
+    { r: RING_RADII.atriumMax, w: 2.8 },
+    { r: 32.5, w: 1.4 },
+    { r: 34.5, w: 2.0 },
+  ];
+
+  const layout: DynamicRingLayout = {
+    discRadius: 36,
+    outerContentRadius: 34.5,
+    lineBlockBands,
+    bands64,
+    ringCircles,
+  };
+
+  let r = 34.5;
+  const allocBand = (
+    width: number,
+    is64Split: boolean,
+    addLineBandAfter: boolean
+  ): RingBandSlot => {
+    const rIn = r;
+    const rOut = r + width;
+    const rMid = (rIn + rOut) * 0.5;
+    if (is64Split) bands64.push([rIn, rOut]);
+    ringCircles.push({ r: rOut, w: 2.0 });
+    r = rOut;
+    if (addLineBandAfter) {
+      lineBlockBands.push([r, r + 2.0]);
+      ringCircles.push({ r: r + 2.0, w: 2.0 });
+      r += 2.0;
+    }
+    return { rIn, rOut, rMid };
+  };
+
+  const activeCount = Math.max(0, icebergLevel - 2);
+  const activeKeys = layerOrder.slice(0, activeCount);
+
+  for (const key of activeKeys) {
+    if (key === 'baseMandala') {
+      // 03 基礎曼陀羅：由內到外依序為 星座 → 數字 → 卦象
+      layout.zodiac = allocBand(7.0, false, true);
+      layout.gateNumber = allocBand(4.4, true, false);
+      layout.hexagram = allocBand(7.0, true, true);
+    } else if (key === 'quadrant') {
+      layout.quadrant = allocBand(7.0, false, true);
+    } else if (key === 'trigram') {
+      layout.trigram = allocBand(7.0, false, true);
+    } else if (key === 'godhead') {
+      layout.godhead = allocBand(7.0, false, true);
+    } else if (key === 'dnaBase') {
+      layout.dnaBase = allocBand(6.8, true, false);
+    } else if (key === 'codon') {
+      layout.codon = allocBand(4.2, true, false);
+    }
+  }
+
+  if (activeCount > 0 && showCenterMarkerRing) {
+    layout.centerBlock = allocBand(7.0, true, false);
+  }
+
+  layout.outerContentRadius = r;
+  layout.discRadius = r + 1.8;
+  return layout;
+}
+
+/**
+ * 大阪世博「大屋根」扁平厚圓環（動態由內向外排列）
+ * - 依「人類設計冰山」層級 01→08、可拖曳層次排序與立體中心環開關即時重算半徑
  * - 結合 MandalaBatchedLayers 合併幾何／InstancedMesh 將 Draw Calls 壓低至 < 100
  */
 export function MandalaRing3D() {
@@ -862,6 +961,7 @@ export function MandalaRing3D() {
   const planetToggles = useWorldStore((s) => s.planetToggles);
   const theme = useWorldStore((s) => s.theme);
   const icebergLevel = useViewStore((s) => s.icebergLevel);
+  const mandalaLayerOrder = useViewStore((s) => s.mandalaLayerOrder);
   const showCenterMarkerRing = useViewStore((s) => s.showCenterMarkerRing);
   const { derived } = useDisplayDerived();
   const config = useSceneConfigStore((s) => s.config);
@@ -869,11 +969,11 @@ export function MandalaRing3D() {
 
   const showZenLabels = icebergLevel >= 2;
   const showBaseMandala = icebergLevel >= 3;
-  const showQuadrantRing = icebergLevel >= 4;
-  const showTrigramRing = icebergLevel >= 5;
-  const showGodheadRing = icebergLevel >= 6;
-  const showBaseAndCodonRing = icebergLevel >= 7;
-  const showCenterRing = showBaseMandala && showCenterMarkerRing;
+
+  const ringLayout = useMemo(
+    () => computeDynamicRingLayout(icebergLevel, mandalaLayerOrder, showCenterMarkerRing),
+    [icebergLevel, mandalaLayerOrder, showCenterMarkerRing]
+  );
 
   const centerMap = useMemo(() => Object.fromEntries(CENTERS.map((c) => [c.id, c])), []);
 
@@ -993,9 +1093,9 @@ export function MandalaRing3D() {
     ]
   );
 
-  const discRadius = RING_RADII.hexagram + 3.8;
+  const discRadius = ringLayout.discRadius;
 
-  // 實心圓盤（取消上緣凸起 bevel，讓圓盤頂面精確切齊 config.floorY，不會切到上方物件）
+  // 實心圓盤（隨動態顯示層數即時縮放外徑）
   const grandRingGeometry = useMemo(() => {
     const outer = new THREE.Shape();
     outer.absarc(0, 0, discRadius, 0, Math.PI * 2, false);
@@ -1008,6 +1108,8 @@ export function MandalaRing3D() {
     geom.rotateX(Math.PI / 2);
     return geom;
   }, [config.floorDepth, discRadius]);
+
+  useEffect(() => () => grandRingGeometry.dispose(), [grandRingGeometry]);
 
   // 純 3D 向量幾何底層（告別 2048px 像素模糊：定義底色、6 圈 384 爻小色塊、所有同心圓與 4/8/12/16/64 切塊分割線、放射星體清單）
   const vectorFloor = useMemo(() => {
@@ -1058,22 +1160,15 @@ export function MandalaRing3D() {
         activeBgPos,
         null,
         RING_RADII.atriumMax,
-        RING_RADII.corridorOuter,
+        ringLayout.outerContentRadius,
         gA - sectorStep / 2,
         gA + sectorStep / 2,
         4
       );
     }
 
-    // 2. 6 圈獨立 6 爻小色塊（純向量頂點色合併為單一 Draw Call）
-    const lineBlockBands: Array<[number, number]> = [
-      [32.5, 34.5], // 星體那圈外緣
-      [45.8, 47.8], // 八卦 ↔ 星座之間
-      [54.8, 56.8], // 星座 ↔ 神格之間
-      [63.8, 65.8], // 神格 ↔ 中心示意之間
-      [79.8, 81.8], // 阿拉伯數字 ↔ 象限之間
-      [88.8, RING_RADII.corridorOuter], // 象限 ↔ 卦象之間
-    ];
+    // 2. 動態 6 爻小色塊（隨已開啟層數由內向外配置，頂點色單 Draw Call）
+    const lineBlockBands = ringLayout.lineBlockBands;
 
     const colDesign = new THREE.Color(config.colorDesign);
     const colPersonality = new THREE.Color(isLight ? config.colorPersonality : '#e2e8f0');
@@ -1127,64 +1222,59 @@ export function MandalaRing3D() {
       addRadials(gateAngles, rIn, rOut, Math.max(1.8, config.gateDividerWidth * 0.75));
     }
 
-    // 64 塊層（依冰山層級與立體中心環開關動態啟用）
-    const bands64: Array<[number, number]> = [
-      [RING_RADII.atriumMax, 34.5],
-      [34.5, 38.8],
-      [72.8, 79.8],
-    ];
-    if (showCenterRing) bands64.push([65.8, 72.8]);
-    if (showBaseAndCodonRing) bands64.push([88.8, RING_RADII.corridorOuter]);
-    for (const [rIn, rOut] of bands64) {
+    // 64 塊層（由內向外動態配置）
+    for (const [rIn, rOut] of ringLayout.bands64) {
       addRadials(gateAngles, rIn, rOut, config.gateDividerWidth);
     }
 
-    // 八卦 8 塊（05 三爻）
-    if (showTrigramRing) {
+    // 八卦 8 塊
+    if (ringLayout.trigram) {
       const trigramAngles = Array.from({ length: 8 }, (_, i) => wheelIdxToAngle(i * 8 + 2 - 0.5));
-      addRadials(trigramAngles, 38.8, 45.8, Math.max(2.2, config.gateDividerWidth * 0.9));
+      addRadials(
+        trigramAngles,
+        ringLayout.trigram.rIn,
+        ringLayout.trigram.rOut,
+        Math.max(2.2, config.gateDividerWidth * 0.9)
+      );
     }
 
-    // 星座 12 塊（03 基礎曼陀羅）
-    const zodiacAngles = Array.from({ length: 12 }, (_, i) =>
-      wheelIdxToAngle(i * (64 / 12) - 5 / 6)
-    );
-    addRadials(zodiacAngles, 47.8, 54.8, Math.max(2.2, config.gateDividerWidth * 0.9));
+    // 星座 12 塊
+    if (ringLayout.zodiac) {
+      const zodiacAngles = Array.from({ length: 12 }, (_, i) =>
+        wheelIdxToAngle(i * (64 / 12) - 5 / 6)
+      );
+      addRadials(
+        zodiacAngles,
+        ringLayout.zodiac.rIn,
+        ringLayout.zodiac.rOut,
+        Math.max(2.2, config.gateDividerWidth * 0.9)
+      );
+    }
 
-    // 神格 16 塊（06 四爻）
-    if (showGodheadRing) {
+    // 神格 16 塊
+    if (ringLayout.godhead) {
       const godheadAngles = Array.from({ length: 16 }, (_, i) => wheelIdxToAngle(i * 4 + 62 - 0.5));
-      addRadials(godheadAngles, 56.8, 63.8, Math.max(2.0, config.gateDividerWidth * 0.85));
+      addRadials(
+        godheadAngles,
+        ringLayout.godhead.rIn,
+        ringLayout.godhead.rOut,
+        Math.max(2.0, config.gateDividerWidth * 0.85)
+      );
     }
 
-    // 象限 4 塊（04 二爻）
-    if (showQuadrantRing) {
+    // 象限 4 塊
+    if (ringLayout.quadrant) {
       const quadrantAngles = Array.from({ length: 4 }, (_, i) => wheelIdxToAngle(i * 16 + 2 - 0.5));
-      addRadials(quadrantAngles, 81.8, 88.8, Math.max(2.6, config.gateDividerWidth));
+      addRadials(
+        quadrantAngles,
+        ringLayout.quadrant.rIn,
+        ringLayout.quadrant.rOut,
+        Math.max(2.6, config.gateDividerWidth)
+      );
     }
 
-    // 同心圓框線（依已開啟層級繪製）
-    const ringDefs: Array<{ r: number; w: number }> = [
-      { r: RING_RADII.atriumMax, w: 2.8 },
-      { r: 32.5, w: 1.4 },
-      { r: 34.5, w: 2.0 },
-      { r: 38.8, w: 2.0 },
-      { r: 47.8, w: 2.0 },
-      { r: 54.8, w: 2.0 },
-      { r: 72.8, w: 2.0 },
-      { r: 79.8, w: 2.2 },
-    ];
-    if (showTrigramRing) ringDefs.push({ r: 45.8, w: 2.0 });
-    if (showGodheadRing) {
-      ringDefs.push({ r: 56.8, w: 2.0 }, { r: 63.8, w: 2.0 });
-    }
-    if (showCenterRing) ringDefs.push({ r: 65.8, w: 2.0 });
-    if (showQuadrantRing) {
-      ringDefs.push({ r: 81.8, w: 2.2 }, { r: 88.8, w: 2.4 });
-    } else if (showBaseAndCodonRing) {
-      ringDefs.push({ r: 88.8, w: 2.4 });
-    }
-    for (const ring of ringDefs) {
+    // 同心圓框線（依動態外推結果繪製）
+    for (const ring of ringLayout.ringCircles) {
       const halfW = pxToWorld(ring.w) * 0.5;
       pushArcRingBand(mainLinesPos, null, ring.r - halfW, ring.r + halfW, 0, Math.PI * 2, 128);
     }
@@ -1261,11 +1351,7 @@ export function MandalaRing3D() {
     config.colorDesign,
     config.colorPersonality,
     config.colorBoth,
-    showQuadrantRing,
-    showTrigramRing,
-    showGodheadRing,
-    showBaseAndCodonRing,
-    showCenterRing,
+    ringLayout,
   ]);
 
   useEffect(() => {
@@ -1277,11 +1363,10 @@ export function MandalaRing3D() {
     };
   }, [vectorFloor]);
 
-  // 四象限、十六神格、十二星座、易經八卦沿圓弧路徑文字（附冰山層級標籤）
-  const ringLabels = useMemo(() => {
+  // 四象限、十六神格、十二星座、易經八卦沿圓弧路徑文字（即時吃 ringLayout 動態半徑）
+  const visibleRingLabels = useMemo(() => {
     const items: Array<{
       key: string;
-      layer: 'zodiac' | 'quadrant' | 'trigram' | 'godhead';
       text: string;
       rIn: number;
       rOut: number;
@@ -1289,88 +1374,85 @@ export function MandalaRing3D() {
       spanAngle: number;
       fontFillRatio: number;
     }> = [];
-    // 四象限文字（04 二爻）
-    const quadCenters: Array<[string, number]> = [
-      ['第一象限：起始（開創・心智）', 9.5],
-      ['第二象限：文明（形式）', 25.5],
-      ['第三象限：二元（連結）', 41.5],
-      ['第四象限：突變（轉化）', 57.5],
-    ];
-    for (const [text, idx] of quadCenters) {
-      const a = -Math.PI / 2 - ((idx - 57.5) / 64) * Math.PI * 2 + MANDALA_3D_ANGLE_OFFSET;
-      items.push({
-        key: `q-${idx}`,
-        layer: 'quadrant',
-        text,
-        rIn: 82.0,
-        rOut: 88.6,
-        angle: a,
-        spanAngle: Math.PI * 0.44,
-        fontFillRatio: 0.48,
-      });
-    }
-    // 十六神格（06 四爻）
-    for (let i = 0; i < 16; i++) {
-      const midIdx = (i * 4 + 62 + 1.5) % 64;
-      const g = MANDALA_GATES[Math.floor(midIdx)];
-      const a = -Math.PI / 2 - ((midIdx - 57.5) / 64) * Math.PI * 2 + MANDALA_3D_ANGLE_OFFSET;
-      items.push({
-        key: `gh-${i}`,
-        layer: 'godhead',
-        text: g.godhead,
-        rIn: 57.0,
-        rOut: 63.6,
-        angle: a,
-        spanAngle: ((Math.PI * 2) / 16) * 0.92,
-        fontFillRatio: 0.5,
-      });
-    }
-    // 十二星座（03 基礎曼陀羅）
-    for (let i = 0; i < 12; i++) {
-      const midIdx = ((i + 0.5) * (64 / 12) - 5 / 6 + 64) % 64;
-      const g = MANDALA_GATES[Math.floor(midIdx)];
-      const a = -Math.PI / 2 - ((midIdx - 57.5) / 64) * Math.PI * 2 + MANDALA_3D_ANGLE_OFFSET;
-      items.push({
-        key: `zod-${i}`,
-        layer: 'zodiac',
-        text: g.zodiac,
-        rIn: 48.0,
-        rOut: 54.6,
-        angle: a,
-        spanAngle: ((Math.PI * 2) / 12) * 0.88,
-        fontFillRatio: 0.52,
-      });
-    }
-    // 易經八卦（05 三爻）
-    for (let i = 0; i < 8; i++) {
-      const midIdx = (i * 8 + 2 + 3.5) % 64;
-      const g = MANDALA_GATES[Math.floor(midIdx)];
-      const a = -Math.PI / 2 - ((midIdx - 57.5) / 64) * Math.PI * 2 + MANDALA_3D_ANGLE_OFFSET;
-      items.push({
-        key: `tri-${i}`,
-        layer: 'trigram',
-        text: g.trigram,
-        rIn: 39.0,
-        rOut: 45.6,
-        angle: a,
-        spanAngle: ((Math.PI * 2) / 8) * 0.88,
-        fontFillRatio: 0.5,
-      });
-    }
-    return items;
-  }, []);
 
-  const visibleRingLabels = useMemo(
-    () =>
-      ringLabels.filter((lbl) => {
-        if (lbl.layer === 'zodiac') return showBaseMandala;
-        if (lbl.layer === 'quadrant') return showQuadrantRing;
-        if (lbl.layer === 'trigram') return showTrigramRing;
-        if (lbl.layer === 'godhead') return showGodheadRing;
-        return false;
-      }),
-    [ringLabels, showBaseMandala, showQuadrantRing, showTrigramRing, showGodheadRing]
-  );
+    if (ringLayout.quadrant) {
+      const { rIn, rOut } = ringLayout.quadrant;
+      const quadCenters: Array<[string, number]> = [
+        ['第一象限：起始（開創・心智）', 9.5],
+        ['第二象限：文明（形式）', 25.5],
+        ['第三象限：二元（連結）', 41.5],
+        ['第四象限：突變（轉化）', 57.5],
+      ];
+      for (const [text, idx] of quadCenters) {
+        const a = -Math.PI / 2 - ((idx - 57.5) / 64) * Math.PI * 2 + MANDALA_3D_ANGLE_OFFSET;
+        items.push({
+          key: `q-${idx}-${rIn.toFixed(1)}`,
+          text,
+          rIn: rIn + 0.2,
+          rOut: rOut - 0.2,
+          angle: a,
+          spanAngle: Math.PI * 0.44,
+          fontFillRatio: 0.48,
+        });
+      }
+    }
+
+    if (ringLayout.godhead) {
+      const { rIn, rOut } = ringLayout.godhead;
+      for (let i = 0; i < 16; i++) {
+        const midIdx = (i * 4 + 62 + 1.5) % 64;
+        const g = MANDALA_GATES[Math.floor(midIdx)];
+        const a = -Math.PI / 2 - ((midIdx - 57.5) / 64) * Math.PI * 2 + MANDALA_3D_ANGLE_OFFSET;
+        items.push({
+          key: `gh-${i}-${rIn.toFixed(1)}`,
+          text: g.godhead,
+          rIn: rIn + 0.2,
+          rOut: rOut - 0.2,
+          angle: a,
+          spanAngle: ((Math.PI * 2) / 16) * 0.92,
+          fontFillRatio: 0.5,
+        });
+      }
+    }
+
+    if (ringLayout.zodiac) {
+      const { rIn, rOut } = ringLayout.zodiac;
+      for (let i = 0; i < 12; i++) {
+        const midIdx = ((i + 0.5) * (64 / 12) - 5 / 6 + 64) % 64;
+        const g = MANDALA_GATES[Math.floor(midIdx)];
+        const a = -Math.PI / 2 - ((midIdx - 57.5) / 64) * Math.PI * 2 + MANDALA_3D_ANGLE_OFFSET;
+        items.push({
+          key: `zod-${i}-${rIn.toFixed(1)}`,
+          text: g.zodiac,
+          rIn: rIn + 0.2,
+          rOut: rOut - 0.2,
+          angle: a,
+          spanAngle: ((Math.PI * 2) / 12) * 0.88,
+          fontFillRatio: 0.52,
+        });
+      }
+    }
+
+    if (ringLayout.trigram) {
+      const { rIn, rOut } = ringLayout.trigram;
+      for (let i = 0; i < 8; i++) {
+        const midIdx = (i * 8 + 2 + 3.5) % 64;
+        const g = MANDALA_GATES[Math.floor(midIdx)];
+        const a = -Math.PI / 2 - ((midIdx - 57.5) / 64) * Math.PI * 2 + MANDALA_3D_ANGLE_OFFSET;
+        items.push({
+          key: `tri-${i}-${rIn.toFixed(1)}`,
+          text: g.trigram,
+          rIn: rIn + 0.2,
+          rOut: rOut - 0.2,
+          angle: a,
+          spanAngle: ((Math.PI * 2) / 8) * 0.88,
+          fontFillRatio: 0.5,
+        });
+      }
+    }
+
+    return items;
+  }, [ringLayout]);
 
   const labelY = Math.max(config.floorY + 0.048, config.ringLabelY);
   const labelColor = isLight ? '#1e293b' : '#cbd5e1';
@@ -1498,34 +1580,47 @@ export function MandalaRing3D() {
             />
           ))}
 
-          {/* 03 基礎曼陀羅：64 卦象合併單 Draw Call + 64 閘門數字單 Draw Call Instanced Atlas */}
-          <BatchedHexagrams3D
-            y={config.hexagramBaseY}
-            scale={config.hexagramScale}
-            color={hexColor}
-          />
-          <BatchedGateNumbers3D
-            y={config.gateRingNumberY}
-            size={config.gateNumberSize}
-            isLight={isLight}
-          />
-
-          {/* 07 終極曼陀羅：192 DNA 鹼基（4 DC）＋ 64 密碼子珠（2 DC） */}
-          {showBaseAndCodonRing && (
-            <>
-              <BatchedDnaBases3D y={config.baseTextY} baseTextSize={config.baseTextSize} />
-              <BatchedCodonTokens3D y={config.codonTokenY} />
-            </>
+          {/* 64 卦象合併單 Draw Call + 64 閘門數字單 Draw Call Instanced Atlas（動態半徑） */}
+          {ringLayout.hexagram && (
+            <BatchedHexagrams3D
+              radius={ringLayout.hexagram.rMid}
+              y={config.hexagramBaseY}
+              scale={config.hexagramScale}
+              color={hexColor}
+            />
+          )}
+          {ringLayout.gateNumber && (
+            <BatchedGateNumbers3D
+              radius={ringLayout.gateNumber.rMid}
+              y={config.gateRingNumberY}
+              size={config.gateNumberSize}
+              isLight={isLight}
+            />
           )}
 
-          {/* 獨立開關：外環 64 顆立體中心模型（預設關閉以壓低 Draw Call） */}
-          {showCenterRing &&
+          {/* 07 鹼基：192 DNA 鹼基（4 DC，動態半徑） */}
+          {ringLayout.dnaBase && (
+            <BatchedDnaBases3D
+              innerRadius={ringLayout.dnaBase.rIn + 1.3}
+              y={config.baseTextY}
+              baseTextSize={config.baseTextSize}
+            />
+          )}
+
+          {/* 08 終極曼陀羅：64 密碼子珠（2 DC，動態半徑） */}
+          {ringLayout.codon && (
+            <BatchedCodonTokens3D radius={ringLayout.codon.rMid} y={config.codonTokenY} />
+          )}
+
+          {/* 獨立開關：外環 64 顆立體中心模型（動態半徑，預設關閉） */}
+          {ringLayout.centerBlock &&
             MANDALA_GATES.map((gate) => {
               const angle3D = gate.angleRad + MANDALA_3D_ANGLE_OFFSET;
+              const rCenter = ringLayout.centerBlock!.rMid;
               const centerPos: [number, number, number] = [
-                Math.cos(angle3D) * RING_RADII.centerBlock,
+                Math.cos(angle3D) * rCenter,
                 config.centerMarkerY,
-                Math.sin(angle3D) * RING_RADII.centerBlock,
+                Math.sin(angle3D) * rCenter,
               ];
               const cInfo = centerMap[gate.centerId];
               return (

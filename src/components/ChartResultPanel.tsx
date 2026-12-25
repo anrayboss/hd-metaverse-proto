@@ -72,8 +72,6 @@ export function ChartResultPanel({
   onNewChart: () => void;
 }) {
   const chart = useChartsStore((s) => s.chart);
-  const chartRecords = useChartsStore((s) => s.chartRecords);
-  const loadSavedRecord = useChartsStore((s) => s.loadSavedRecord);
 
   const viewMode = useViewStore((s) => s.viewMode);
   const planetToggles = useViewStore((s) => s.planetToggles);
@@ -220,67 +218,10 @@ export function ChartResultPanel({
         </button>
       </div>
 
-      {/* 歷史紀錄切換列 */}
-      {chartRecords.length > 0 && (
-        <div className="chart-drawer__history">
-          <select
-            className="hd-select"
-            value={`${chart.name}|${chart.birthDate}|${chart.birthTime}|${chart.timezone}`}
-            onChange={(e) => loadSavedRecord(e.target.value)}
-            aria-label="切換已存檔紀錄"
-          >
-            {chartRecords.map((rec) => (
-              <option key={rec.id} value={rec.id}>
-                📁 {rec.name}（{rec.birthDate} {rec.birthTime}）
-              </option>
-            ))}
-          </select>
-          <span className="hd-saved-pill" title="已存於瀏覽器 localStorage">
-            {`🗂 ${chartRecords.length} 筆`}
-          </span>
-        </div>
-      )}
-
       {!derived ? (
-        <div className="chart-drawer__loading">正在透過瑞士星曆表計算 30 筆星體資料…</div>
+        <div className="chart-drawer__loading">正在透過 NASA JPL 星曆計算 30 筆星體資料…</div>
       ) : (
         <div className="chart-drawer__scroll">
-          {/* Zen Human Design（主力區塊） */}
-          <div className="hd-panel-group">
-            <div className="hd-group-title">
-              <span>Zen Human Design</span>
-              <InfoBtn onClick={() => onOpenInfo({ mode: 'Label', category: 'ZenHD' })} />
-            </div>
-
-            <div className="hd-info-item">
-              <span className="hd-info-label">
-                能量區塊
-                <InfoBtn onClick={() => onOpenInfo({ mode: 'Label', category: 'Definition' })} />
-              </span>
-              <div className="hd-value-wrap">
-                <span className="hd-info-val">{TERM_MAP[derived.Definition] || derived.Definition}</span>
-                <InfoBtn
-                  onClick={() =>
-                    onOpenInfo({ mode: 'Value', category: 'Definition', rawValue: derived.Definition })
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="hd-info-item">
-              <span className="hd-info-label">
-                模式
-                <InfoBtn onClick={() => onOpenInfo({ mode: 'Label', category: 'Mode' })} />
-              </span>
-              <div className="hd-value-wrap">
-                <span className="hd-info-val">{TERM_MAP[derived.Mode] || derived.Mode}</span>
-                <InfoBtn
-                  onClick={() => onOpenInfo({ mode: 'Value', category: 'Mode', rawValue: derived.Mode })}
-                />
-              </div>
-            </div>
-          </div>
-
           {/* Ra 標籤包（維持預設折疊） */}
           <details className="hd-panel-group hd-details">
             <summary className="hd-details__summary">
@@ -397,12 +338,6 @@ export function ChartResultPanel({
               chart.personality,
               showPersonalitySide
             )}
-          </div>
-
-          <div className="hd-drawer-footer">
-            <button type="button" className="btn-outline" style={{ width: '100%' }} onClick={onNewChart}>
-              再跑一張
-            </button>
           </div>
         </div>
       )}
