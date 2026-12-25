@@ -745,6 +745,7 @@ function BodyGraphGateNumbers3D({
               <planeGeometry args={[size, size]} />
               <meshBasicMaterial
                 map={tex}
+                side={THREE.DoubleSide}
                 transparent
                 alphaTest={0.05}
                 depthTest
@@ -776,14 +777,10 @@ interface WallGateMarker {
   isActive: boolean;
 }
 
-const WALL_SIGN_TOP_DOWN_SIN_THRESHOLD = Math.sin((60 * Math.PI) / 180);
-const _wallSignCamDir = new THREE.Vector3();
-const _wallSignCamRight = new THREE.Vector3();
-
 /**
  * 單個貼齊房間牆面的閘門數字標牌：
- * - 鏡頭與水平面夾角 ≤ 60°：維持垂直貼牆角度，僅依鏡頭所在側自動 180° 水平翻面，避免背面看成反字
- * - 鏡頭與水平面夾角 > 60°：自動改朝正上方 (+Y) 顯示，並依鏡頭右向量水平投影跟隨 360° 旋轉（零萬向鎖）
+ * - 維持垂直貼牆角度（保留中心房間立體建築感）
+ * - 僅依鏡頭所在側自動 180° 水平翻面，避免從半透明牆背面看成鏡像反字
  */
 function WallAlignedFlipGateSign({
   position,
@@ -804,22 +801,11 @@ function WallAlignedFlipGateSign({
   useFrame(({ camera }) => {
     const mesh = meshRef.current;
     if (!mesh) return;
-    camera.getWorldDirection(_wallSignCamDir);
-    if (Math.abs(_wallSignCamDir.y) > WALL_SIGN_TOP_DOWN_SIN_THRESHOLD) {
-      _wallSignCamRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
-      _wallSignCamRight.y = 0;
-      const zRot =
-        _wallSignCamRight.lengthSq() < 1e-6
-          ? 0
-          : Math.atan2(-_wallSignCamRight.z, _wallSignCamRight.x);
-      mesh.rotation.set(-Math.PI / 2, 0, zRot);
-      return;
-    }
     mesh.getWorldPosition(worldPosRef.current);
     const dx = camera.position.x - worldPosRef.current.x;
     const dz = camera.position.z - worldPosRef.current.z;
     const dot = dx * baseNormalX + dz * baseNormalZ;
-    mesh.rotation.set(0, dot >= 0 ? baseRotationY : baseRotationY + Math.PI, 0);
+    mesh.rotation.y = dot >= 0 ? baseRotationY : baseRotationY + Math.PI;
   });
 
   return (
@@ -912,6 +898,9 @@ function CenterInteriorWallGates3D({
   );
 }
 
+const _bodyGraphCamDir = new THREE.Vector3();
+const STEEP_PITCH_THRESHOLD_DEG = 60;
+
 /**
  * 讀取 Spline 匯出的 bodygraph.glb：
  * 1. 自動置中與等比縮放至中庭圓盤
@@ -962,6 +951,27 @@ function SplineAtriumBodyGraph({
   const config = useSceneConfigStore((s) => s.config);
   const editGateDigits = useSceneConfigStore((s) => s.editGateDigits);
   const centerMap = useMemo(() => Object.fromEntries(CENTERS.map((c) => [c.id, c])), []);
+  const [isSteepCamera, setIsSteepCamera] = useState(false);
+  const isSteepRef = useRef(false);
+
+  // 金探子在中心房間內時，偵測鏡頭與水平面夾角是否超過 60°（僅在跨越門檻時更新狀態，零多餘重繪）
+  useFrame(({ camera }) => {
+    if (!isInInterior || !interiorCenterId) {
+      if (isSteepRef.current) {
+        isSteepRef.current = false;
+        setIsSteepCamera(false);
+      }
+      return;
+    }
+    camera.getWorldDirection(_bodyGraphCamDir);
+    const pitchAbsDeg =
+      Math.abs(Math.asin(Math.max(-1, Math.min(1, _bodyGraphCamDir.y)))) * (180 / Math.PI);
+    const nextSteep = pitchAbsDeg > STEEP_PITCH_THRESHOLD_DEG;
+    if (nextSteep !== isSteepRef.current) {
+      isSteepRef.current = nextSteep;
+      setIsSteepCamera(nextSteep);
+    }
+  });
 
   const { modelRoot, gatePositions, centerPositions, centerTopYs, centerMeshes } = useMemo(() => {
     const cloned = scene.clone(true);
@@ -1650,20 +1660,20 @@ function SplineAtriumBodyGraph({
         }}
       />
 
-      {/* 中心表面平面正擺黑體閘門數字（顯示該中心內牆數字時隱藏該中心頂面數字以維持視覺乾淨） */}
+      {/* 中心表面平面正擺黑體閘門數字（不跟隨鏡頭；金探子在中心房間內且鏡頭夾角 ≤60° 時隱藏該中心頂面數字改顯示內牆數字，>60° 時恢復顯示頂部數字） */}
       <BodyGraphGateNumbers3D
         gatePositions={gatePositions}
         centerPositions={centerPositions}
         centerTopYs={centerTopYs}
         isInInterior={isInInterior}
-        hiddenCenterId={isInInterior ? interiorCenterId : null}
+        hiddenCenterId={isInInterior && !isSteepCamera ? interiorCenterId : null}
         onSelectGate={(gateNum, pos) => onSelectGate(gateNum, toWorldTuple(pos))}
       />
 
-      {/* 九中心房間內壁閘門數字標牌（玩家飛入房間時於各通道洞口牆面清楚標註閘門編號） */}
+      {/* 九中心房間內壁閘門數字標牌（金探子在房間內且鏡頭與水平面夾角 ≤60° 時顯示，>60° 時改顯頂部數字） */}
       <CenterInteriorWallGates3D
         markers={wallGateMarkers}
-        activeCenterId={isInInterior ? interiorCenterId : null}
+        activeCenterId={isInInterior && !isSteepCamera ? interiorCenterId : null}
       />
 
       {/* 當攝影機位於人體圖內部空間時，提供柔光照明看清九中心與通道連通內室 */}
