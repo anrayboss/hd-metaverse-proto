@@ -295,7 +295,7 @@ export function DevPerfHud() {
   const isFlatIceberg =
     displayMode === 'universe-3d' &&
     activeCameraZoneId === 'mandala' &&
-    (icebergLevel === 1 || icebergLevel === 2);
+    icebergLevel === 1;
   const is3D = displayMode === 'universe-3d' && !isFlatIceberg;
   const zoneDisplayLabel = isFlatIceberg ? '曼陀羅版塊' : snap.camZoneLabel || '曼陀羅版塊';
   const fpsTone = snap.fps >= 50 ? 'ok' : snap.fps >= 30 ? 'warn' : 'bad';

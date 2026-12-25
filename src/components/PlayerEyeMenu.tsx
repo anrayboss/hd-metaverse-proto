@@ -86,7 +86,7 @@ function EmbeddedIcebergSlider() {
     return () => el.removeEventListener('wheel', onWheel);
   }, [stepIcebergLevel]);
 
-  const activeLevel = Math.max(1, Math.min(11, icebergLevel)) as IcebergLevel;
+  const activeLevel = Math.max(1, Math.min(10, icebergLevel)) as IcebergLevel;
   const activeMeta = ICEBERG_STEPS.find((m) => m.level === activeLevel) ?? ICEBERG_STEPS[0];
   const ratio = (activeLevel - 1) / (ICEBERG_STEPS.length - 1);
 
@@ -119,7 +119,7 @@ function EmbeddedIcebergSlider() {
           role="slider"
           aria-label="人類設計冰山層級"
           aria-valuemin={1}
-          aria-valuemax={11}
+          aria-valuemax={10}
           aria-valuenow={activeLevel}
           aria-valuetext={`${activeMeta.code} ${activeMeta.label}`}
           onPointerDown={(e) => {

@@ -89,11 +89,6 @@ export interface SceneConfig {
   macroWallGateNumSize: number;
   macroAvatarScale: number;
   macroCameraDist: number;
-  // Zen HD 兩側平面純文字（Gate 16 管線外：能量區塊；Gate 35 管線外：模式）
-  zenLabelSize: number;
-  zenLabelOffsetX: number;
-  zenLabelOffsetZ: number;
-  zenLabelY: number;
   // 通道管線與匯流點
   channelRadius: number;
   channelActiveRadius: number;
@@ -233,10 +228,6 @@ export const DEFAULT_SCENE_CONFIG: SceneConfig = {
   macroWallGateNumSize: rawInitial.macroWallGateNumSize ?? 0.36,
   macroAvatarScale: rawInitial.macroAvatarScale ?? 0.24,
   macroCameraDist: rawInitial.macroCameraDist ?? 3.6,
-  zenLabelSize: rawInitial.zenLabelSize ?? 1.45,
-  zenLabelOffsetX: rawInitial.zenLabelOffsetX ?? 12.8,
-  zenLabelOffsetZ: rawInitial.zenLabelOffsetZ ?? -3.2,
-  zenLabelY: rawInitial.zenLabelY ?? 0.28,
   gateNumberFontWeight: rawInitial.gateNumberFontWeight ?? 900,
   gateNumberStrokeWidth: rawInitial.gateNumberStrokeWidth ?? 4.5,
   gateNumberRingWidth: rawInitial.gateNumberRingWidth ?? 4.4,

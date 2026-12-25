@@ -1,9 +1,8 @@
 /**
- * 01 市面人類圖 & 02 Zen HD 專用 2D 平面人體圖視圖
+ * 01 市面人類圖 專用 2D 平面人體圖視圖
  *
- * - 01 市面人類圖：2D 平面人體圖（純箭頭）＋左右 Design/Personality 13 星體欄 ＋ 右側(桌機)/下方(手機)市面主屬性表（全套市面版術語、不含四箭頭表格）
- * - 02 Zen HD：2D 平面人體圖 ＋ 左右兩側純文字（左側：能量區塊；右側：模式）
- * - 03 卦象與閘門起自動切入 3D 立體人體圖＋動態曼陀羅
+ * - 2D 平面人體圖（純箭頭）＋左右 Design/Personality 13 星體欄 ＋ 右側(桌機)/下方(手機)市面主屬性表（全套市面版術語、不含四箭頭表格）
+ * - 02 密碼子起自動切入 3D 立體人體圖＋固定半徑曼陀羅
  */
 import { useChartsStore } from '../store/useChartsStore';
 import { useViewStore } from '../store/useViewStore';
@@ -12,7 +11,6 @@ import {
   PLANET_ORDER_CORE,
   PLANET_SYMBOLS,
   PlanetaryActivation,
-  TERM_MAP,
 } from '../engine/hdCalculator';
 import { BodyGraph2DSvg } from './BodyGraph2DSvg';
 
@@ -65,38 +63,12 @@ function getFixingMark(state: PlanetaryActivation['fixingState']): string {
 }
 
 export function IcebergFlat2DView() {
-  const icebergLevel = useViewStore((s) => s.icebergLevel);
   const viewMode = useViewStore((s) => s.viewMode);
   const chart = useChartsStore((s) => s.chart);
   const { derived } = useDisplayDerived();
 
   const showDesign = viewMode === 0 || viewMode === 1;
   const showPersonality = viewMode === 1 || viewMode === 2;
-
-  if (icebergLevel === 2) {
-    const defText = derived ? TERM_MAP[derived.Definition] || derived.Definition : '—';
-    const modeText = derived ? TERM_MAP[derived.Mode] || derived.Mode : '—';
-
-    return (
-      <div className="iceberg-2d-stage iceberg-2d-stage--zen" aria-label="Zen HD 2D 視圖">
-        <div className="zen-2d-layout">
-          <div className="zen-2d-side zen-2d-side--left">
-            <span className="zen-2d-side__label">能量區塊</span>
-            <strong className="zen-2d-side__val">{defText}</strong>
-          </div>
-
-          <div className="zen-2d-graph-wrap">
-            <BodyGraph2DSvg className="zen-2d-graph" />
-          </div>
-
-          <div className="zen-2d-side zen-2d-side--right">
-            <span className="zen-2d-side__label">模式</span>
-            <strong className="zen-2d-side__val">{modeText}</strong>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   // 01 市面人類圖：2D 平面人體圖（純箭頭）＋左右星體欄＋右側/下方市面主屬性表（無四箭頭表格）
   const titleText = chart.name === '當下流日' ? '當下流日' : `${chart.name}的人類圖`;

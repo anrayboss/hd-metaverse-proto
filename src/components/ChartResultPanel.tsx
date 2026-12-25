@@ -222,6 +222,51 @@ export function ChartResultPanel({
         <div className="chart-drawer__loading">正在透過 NASA JPL 星曆計算 30 筆星體資料…</div>
       ) : (
         <div className="chart-drawer__scroll">
+          {/* Zen HD 核心屬性（預設展開，可點擊標題收合） */}
+          <details className="hd-panel-group hd-details" open>
+            <summary className="hd-details__summary">
+              <span>Zen HD</span>
+            </summary>
+
+            <div className="hd-details__body">
+              <div className="hd-info-item">
+                <span className="hd-info-label">
+                  能量區塊
+                  <InfoBtn onClick={() => onOpenInfo({ mode: 'Label', category: 'Definition' })} />
+                </span>
+                <div className="hd-value-wrap">
+                  <span className="hd-info-val">
+                    {TERM_MAP[derived.Definition] || derived.Definition}
+                  </span>
+                  <InfoBtn
+                    onClick={() =>
+                      onOpenInfo({
+                        mode: 'Value',
+                        category: 'Definition',
+                        rawValue: derived.Definition,
+                      })
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="hd-info-item">
+                <span className="hd-info-label">
+                  模式
+                  <InfoBtn onClick={() => onOpenInfo({ mode: 'Label', category: 'Mode' })} />
+                </span>
+                <div className="hd-value-wrap">
+                  <span className="hd-info-val">{TERM_MAP[derived.Mode] || derived.Mode}</span>
+                  <InfoBtn
+                    onClick={() =>
+                      onOpenInfo({ mode: 'Value', category: 'Mode', rawValue: derived.Mode })
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+          </details>
+
           {/* Ra 標籤包（維持預設折疊） */}
           <details className="hd-panel-group hd-details">
             <summary className="hd-details__summary">

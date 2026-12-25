@@ -25,11 +25,11 @@ export function App() {
     '--chart-panel-zoom': (chartPanelFontSize / 13).toFixed(3),
   } as CSSProperties;
 
-  // 冰山 01/02 ↔ 03 的 2D/3D 切換綁定於「曼陀羅版塊」（mandala）
+  // 冰山 01 ↔ 02 的 2D/3D 切換綁定於「曼陀羅版塊」（mandala）
   const isFlatIceberg =
     displayMode === 'universe-3d' &&
     activeCameraZoneId === 'mandala' &&
-    (icebergLevel === 1 || icebergLevel === 2);
+    icebergLevel === 1;
 
   return (
     <main

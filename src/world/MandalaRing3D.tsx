@@ -15,11 +15,9 @@ import {
   getMandalaPlanetList,
   isAngleBody,
   PLANET_SYMBOLS,
-  TERM_MAP,
 } from '../engine/hdCalculator';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { useViewStore } from '../store/useViewStore';
-import { useDisplayDerived } from '../store/chartSelectors';
 import {
   BatchedCenterGeomMeta,
   BatchedCenterMarkers3D,
@@ -562,68 +560,6 @@ function getCameraHorizontalTextZRot(camera: THREE.Camera): number {
   return Math.atan2(-CENTER_LABEL_CAM_RIGHT.z, CENTER_LABEL_CAM_RIGHT.x);
 }
 
-/**
- * 02 Zen HD 兩側平面純文字（左側 Gate 16 管線外：能量區塊；右側 Gate 35 管線外：模式）
- */
-function ZenHdFlatCard({
-  title,
-  value,
-  position,
-  size,
-  isLight,
-}: {
-  title: string;
-  value: string;
-  position: [number, number, number];
-  size: number;
-  isLight: boolean;
-}) {
-  const texture = useMemo(() => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 192;
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = isLight ? '#64748b' : '#94a3b8';
-      ctx.font =
-        '600 34px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Segoe UI", sans-serif';
-      ctx.fillText(title, 256, 56);
-
-      ctx.fillStyle = isLight ? '#0f172a' : '#f8fafc';
-      ctx.font =
-        '800 58px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Segoe UI", sans-serif';
-      ctx.fillText(value, 256, 128);
-    }
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
-    tex.needsUpdate = true;
-    return tex;
-  }, [title, value, isLight]);
-
-  useEffect(() => () => texture.dispose(), [texture]);
-
-  const width = size * 4.4;
-  const height = width * (192 / 512);
-
-  return (
-    <mesh position={position} rotation={[-Math.PI / 2, 0, 0]} renderOrder={6}>
-      <planeGeometry args={[width, height]} />
-      <meshBasicMaterial
-        map={texture}
-        transparent
-        alphaTest={0.02}
-        depthWrite={false}
-        side={THREE.DoubleSide}
-        toneMapped={false}
-      />
-    </mesh>
-  );
-}
-
 interface RingBandSlot {
   rIn: number;
   rOut: number;
@@ -687,56 +623,56 @@ function computeFixedRingLayout(icebergLevel: number, gateRingWidth = 4.4): Dyna
   const gateW = Math.max(2.5, gateRingWidth);
   const gateOuter = 74.8 + gateW;
 
-  // 03 密碼子（前後皆有爻線環）
-  if (icebergLevel >= 3) {
+  // 02 密碼子（前後皆有爻線環）
+  if (icebergLevel >= 2) {
     layout.codon = addFloorBand(34.5, 38.8, true);
-    if (icebergLevel >= 4) {
+    if (icebergLevel >= 3) {
       addLineBand(38.8, 40.8);
     }
   }
-  // 04 三爻(八卦)
-  if (icebergLevel >= 4) {
+  // 03 三爻(八卦)
+  if (icebergLevel >= 3) {
     layout.trigram = addFloorBand(40.8, 47.8, false);
-    if (icebergLevel >= 5) {
+    if (icebergLevel >= 4) {
       addLineBand(47.8, 49.8);
     }
   }
-  // 05 星座
-  if (icebergLevel >= 5) {
+  // 04 星座
+  if (icebergLevel >= 4) {
     layout.zodiac = addFloorBand(49.8, 56.8, false);
-    if (icebergLevel >= 6) {
+    if (icebergLevel >= 5) {
       addLineBand(56.8, 58.8);
     }
   }
-  // 06 四爻(神格)
-  if (icebergLevel >= 6) {
+  // 05 四爻(神格)
+  if (icebergLevel >= 5) {
     layout.godhead = addFloorBand(58.8, 65.8, false);
-    if (icebergLevel >= 7) {
+    if (icebergLevel >= 6) {
       addLineBand(65.8, 67.8);
     }
   }
-  // 07 九中心（立體中心環）
-  if (icebergLevel >= 7) {
+  // 06 九中心（立體中心環）
+  if (icebergLevel >= 6) {
     layout.centerBlock = addFloorBand(67.8, 74.8, true);
   }
-  // 08 閘門（數字環，寬度可於調參面板即時調整，外圈依序順推）
-  if (icebergLevel >= 8) {
+  // 07 閘門（數字環，寬度可於調參面板即時調整，外圈依序順推）
+  if (icebergLevel >= 7) {
     layout.gateNumber = addFloorBand(74.8, gateOuter, true);
   }
-  // 09 二爻(四象)
-  if (icebergLevel >= 9) {
+  // 08 二爻(四象)
+  if (icebergLevel >= 8) {
     layout.quadrant = addFloorBand(gateOuter, gateOuter + 7.0, false);
-    if (icebergLevel >= 10) {
+    if (icebergLevel >= 9) {
       addLineBand(gateOuter + 7.0, gateOuter + 9.0);
     }
   }
-  // 10 卦象
-  if (icebergLevel >= 10) {
+  // 09 卦象
+  if (icebergLevel >= 9) {
     layout.hexagram = addFloorBand(gateOuter + 9.0, gateOuter + 16.6, true);
     addLineBand(gateOuter + 16.6, gateOuter + 18.6);
   }
-  // 11 鹼基（無地板！直接懸浮於最外圈底板之外）
-  if (icebergLevel >= 11) {
+  // 10 鹼基（無地板！直接懸浮於最外圈底板之外）
+  if (icebergLevel >= 10) {
     layout.dnaBase = { rIn: gateOuter + 19.8, rOut: gateOuter + 26.6, rMid: gateOuter + 23.2 };
   }
 
@@ -746,7 +682,7 @@ function computeFixedRingLayout(icebergLevel: number, gateRingWidth = 4.4): Dyna
 }
 
 /**
- * 大阪世博「大屋根」扁平厚圓環（固定實體半徑＋冰山 03→11 逐層點亮）
+ * 大阪世博「大屋根」扁平厚圓環（固定實體半徑＋冰山 02→10 逐層點亮）
  * - 結合 MandalaBatchedLayers 合併幾何／InstancedMesh 將全場景 Draw Calls 壓低至 < 120
  */
 export function MandalaRing3D() {
@@ -755,12 +691,10 @@ export function MandalaRing3D() {
   const planetToggles = useWorldStore((s) => s.planetToggles);
   const theme = useWorldStore((s) => s.theme);
   const icebergLevel = useViewStore((s) => s.icebergLevel);
-  const { derived } = useDisplayDerived();
   const config = useSceneConfigStore((s) => s.config);
   const isLight = theme === 'light';
 
-  const showZenLabels = icebergLevel >= 3;
-  const showBaseMandala = icebergLevel >= 3;
+  const showBaseMandala = icebergLevel >= 2;
 
   const ringLayout = useMemo(
     () => computeFixedRingLayout(icebergLevel, config.gateNumberRingWidth),
@@ -1262,32 +1196,9 @@ export function MandalaRing3D() {
   const labelY = Math.max(config.floorY + 0.048, config.ringLabelY);
   const labelColor = isLight ? '#1e293b' : '#cbd5e1';
   const hexColor = isLight ? '#0f172a' : '#e2e8f0';
-  const defText = derived ? TERM_MAP[derived.Definition] || derived.Definition : '—';
-  const modeText = derived ? TERM_MAP[derived.Mode] || derived.Mode : '—';
-
   return (
     <group>
-      {/* Zen HD 兩側平面純文字（左側 Gate 16 管線外：能量區塊；右側 Gate 35 管線外：模式） */}
-      {showZenLabels && (
-        <group name="ZenHdSideLabels3D">
-          <ZenHdFlatCard
-            title="能量區塊"
-            value={defText}
-            position={[-config.zenLabelOffsetX, config.zenLabelY, config.zenLabelOffsetZ]}
-            size={config.zenLabelSize}
-            isLight={isLight}
-          />
-          <ZenHdFlatCard
-            title="模式"
-            value={modeText}
-            position={[config.zenLabelOffsetX, config.zenLabelY, config.zenLabelOffsetZ]}
-            size={config.zenLabelSize}
-            isLight={isLight}
-          />
-        </group>
-      )}
-
-      {/* 03 基礎曼陀羅以上才渲染外環曼陀羅（01/02 全隱藏、0 Draw Calls） */}
+      {/* 02 密碼子以上才渲染外環曼陀羅（01 2D 市面人類圖全隱藏、0 Draw Calls） */}
       {showBaseMandala && (
         <>
           {/* 大阪世博大屋根扁平厚實心圓盤底盤 */}
