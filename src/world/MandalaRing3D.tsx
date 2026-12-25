@@ -938,10 +938,10 @@ function computeDynamicRingLayout(
   for (let i = 0; i < activeKeys.length; i++) {
     const key = activeKeys[i];
     const hasNext = i < activeKeys.length - 1;
-    if (key === 'hexAndGate') {
-      // 03 卦象與閘門：數字環＋卦象環
+    if (key === 'gate') {
       layout.gateNumber = allocBand(4.4, true, false);
-      layout.hexagram = allocBand(7.0, true, true);
+    } else if (key === 'hexagram') {
+      layout.hexagram = allocBand(7.0, true, hasNext);
     } else if (key === 'zodiac') {
       layout.zodiac = allocBand(7.0, false, true);
     } else if (key === 'quadrant') {

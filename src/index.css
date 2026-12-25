@@ -3135,9 +3135,9 @@ body,
   font-weight: 600;
 }
 
-/* 10 層冰山滾軸高度略增以容納 01–10 */
+/* 11 層冰山滾軸高度略增以容納 01–11 */
 .iceberg-slider__track--compact {
-  height: 256px;
+  height: 280px;
 }
 
 @media (max-width: 900px) {

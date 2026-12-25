@@ -9,30 +9,32 @@ export type DisplayMode = 'bodygraph-2d' | 'mandala-2d' | 'universe-3d';
 export type VariableDetailLevel = 0 | 1 | 2 | 3;
 
 /**
- * 人類設計冰山層級（00 預留給 to B 圖表工具；01–02 為 2D 人體圖；03–10 為 3D 人體圖＋8 層獨立可排曼陀羅）
+ * 人類設計冰山層級（00 預留給 to B 圖表工具；01–02 為平面視圖；03–11 為 3D 人體圖＋9 層獨立可排曼陀羅）
  */
-export type IcebergLevel = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+export type IcebergLevel = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 
-/** 可拖曳改變內外順序之 8 個獨立曼陀羅層次識別碼（對應 03～10 層） */
+/** 可拖曳改變內外順序之 9 個獨立曼陀羅層次識別碼（對應 03～11 層） */
 export type MandalaLayerKey =
-  | 'hexAndGate'  // 03 卦象與閘門
-  | 'zodiac'      // 04 星座
-  | 'quadrant'    // 05 二爻(四象)
-  | 'trigram'     // 06 三爻(八卦)
-  | 'godhead'     // 07 四爻(神格)
-  | 'dnaBase'     // 08 鹼基
-  | 'codon'       // 09 密碼子
-  | 'centerBlock'; // 10 九中心（立體中心環）
+  | 'codon'       // 03 密碼子
+  | 'trigram'     // 04 三爻(八卦)
+  | 'zodiac'      // 05 星座
+  | 'godhead'     // 06 四爻(神格)
+  | 'centerBlock' // 07 九中心（立體中心環）
+  | 'gate'        // 08 閘門
+  | 'quadrant'    // 09 二爻(四象)
+  | 'hexagram'    // 10 卦象
+  | 'dnaBase';    // 11 鹼基
 
 export const DEFAULT_MANDALA_LAYER_ORDER: MandalaLayerKey[] = [
-  'hexAndGate',
-  'zodiac',
-  'quadrant',
-  'trigram',
-  'godhead',
-  'dnaBase',
   'codon',
+  'trigram',
+  'zodiac',
+  'godhead',
   'centerBlock',
+  'gate',
+  'quadrant',
+  'hexagram',
+  'dnaBase',
 ];
 
 export interface MandalaLayerMeta {
@@ -42,14 +44,15 @@ export interface MandalaLayerMeta {
 }
 
 export const MANDALA_LAYER_META: Record<MandalaLayerKey, MandalaLayerMeta> = {
-  hexAndGate: { key: 'hexAndGate', label: '卦象與閘門', shortLabel: '卦象與閘門' },
-  zodiac: { key: 'zodiac', label: '星座', shortLabel: '星座' },
-  quadrant: { key: 'quadrant', label: '二爻(四象)', shortLabel: '二爻・四象' },
-  trigram: { key: 'trigram', label: '三爻(八卦)', shortLabel: '三爻・八卦' },
-  godhead: { key: 'godhead', label: '四爻', shortLabel: '四爻・神格' },
-  dnaBase: { key: 'dnaBase', label: '鹼基', shortLabel: '鹼基' },
   codon: { key: 'codon', label: '密碼子', shortLabel: '密碼子' },
+  trigram: { key: 'trigram', label: '三爻(八卦)', shortLabel: '三爻・八卦' },
+  zodiac: { key: 'zodiac', label: '星座', shortLabel: '星座' },
+  godhead: { key: 'godhead', label: '四爻(神格)', shortLabel: '四爻・神格' },
   centerBlock: { key: 'centerBlock', label: '九中心', shortLabel: '九中心' },
+  gate: { key: 'gate', label: '閘門', shortLabel: '閘門' },
+  quadrant: { key: 'quadrant', label: '二爻(四象)', shortLabel: '二爻・四象' },
+  hexagram: { key: 'hexagram', label: '卦象', shortLabel: '卦象' },
+  dnaBase: { key: 'dnaBase', label: '鹼基', shortLabel: '鹼基' },
 };
 
 export interface IcebergStepItem {
@@ -81,7 +84,7 @@ export function buildIcebergStepList(order: MandalaLayerKey[]): IcebergStepItem[
 }
 
 const DISPLAY_MODE_ORDER: DisplayMode[] = ['bodygraph-2d', 'mandala-2d', 'universe-3d'];
-const ICEBERG_STORAGE_KEY = 'hd_iceberg_ui_state_v3';
+const ICEBERG_STORAGE_KEY = 'hd_iceberg_ui_state_v4';
 
 export const DEFAULT_PLANET_TOGGLES: PlanetToggles = {
   nodes: true,
@@ -187,9 +190,9 @@ export const useViewStore = create<ViewState>((set, get) => ({
   icebergLevel:
     typeof persistedUi.icebergLevel === 'number' &&
     persistedUi.icebergLevel >= 1 &&
-    persistedUi.icebergLevel <= 10
+    persistedUi.icebergLevel <= 11
       ? persistedUi.icebergLevel
-      : 9,
+      : 11,
   mandalaLayerOrder: sanitizeOrder(persistedUi.mandalaLayerOrder),
   hiddenMandalaLayers: sanitizeHidden(persistedUi.hiddenMandalaLayers),
   activeTopLeftMenu: null,
@@ -248,7 +251,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
 
   stepIcebergLevel: (delta) => {
     const cur = get().icebergLevel;
-    const next = Math.max(1, Math.min(10, cur + delta)) as IcebergLevel;
+    const next = Math.max(1, Math.min(11, cur + delta)) as IcebergLevel;
     if (next !== cur) {
       get().setIcebergLevel(next);
     }
@@ -281,13 +284,13 @@ export const useViewStore = create<ViewState>((set, get) => ({
   resetIcebergDefaults: () => {
     const defaultOrder = [...DEFAULT_MANDALA_LAYER_ORDER];
     savePersistedUiState({
-      icebergLevel: 10,
+      icebergLevel: 11,
       mandalaLayerOrder: defaultOrder,
       hiddenMandalaLayers: [],
     });
     useStageStore.getState().focusZone('mandala', false);
     set({
-      icebergLevel: 10,
+      icebergLevel: 11,
       mandalaLayerOrder: defaultOrder,
       hiddenMandalaLayers: [],
       displayMode: 'universe-3d',
