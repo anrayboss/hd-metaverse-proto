@@ -217,7 +217,12 @@ export const useViewStore = create<ViewState>((set, get) => ({
   setShowPlayerSwitchModal: (showPlayerSwitchModal) => set({ showPlayerSwitchModal }),
 
   setIdleCinematic: (active) =>
-    set((s) => (s.isIdleCinematic === active ? s : { isIdleCinematic: active })),
+    set((s) => {
+      if (s.isIdleCinematic === active) return s;
+      return active
+        ? { isIdleCinematic: true, activeTopLeftMenu: null, showChartDrawer: false }
+        : { isIdleCinematic: false };
+    }),
 
   setShowReceiptModal: (showReceiptModal) => set({ showReceiptModal }),
 }));

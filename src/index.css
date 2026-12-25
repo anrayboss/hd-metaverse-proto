@@ -1889,6 +1889,7 @@ body,
 
 /* ===== GTA 風格待機電影模式（16:9 四周暗色遮罩＋HUD 淡出） ===== */
 .app-shell[data-idle-cinematic='true'] .hud-root,
+.app-shell[data-idle-cinematic='true'] .player-eye-menu,
 .app-shell[data-idle-cinematic='true'] .studio-gear-root,
 .app-shell[data-idle-cinematic='true'] .studio-leva-dock {
   opacity: 0;
@@ -1897,6 +1898,7 @@ body,
 }
 
 .app-shell[data-idle-cinematic='false'] .hud-root,
+.app-shell[data-idle-cinematic='false'] .player-eye-menu,
 .app-shell[data-idle-cinematic='false'] .studio-gear-root,
 .app-shell[data-idle-cinematic='false'] .studio-leva-dock {
   transition: opacity 0.4s ease;
