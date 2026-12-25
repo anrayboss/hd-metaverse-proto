@@ -776,10 +776,14 @@ interface WallGateMarker {
   isActive: boolean;
 }
 
+const WALL_SIGN_TOP_DOWN_SIN_THRESHOLD = Math.sin((60 * Math.PI) / 180);
+const _wallSignCamDir = new THREE.Vector3();
+const _wallSignCamRight = new THREE.Vector3();
+
 /**
  * 單個貼齊房間牆面的閘門數字標牌：
- * - 維持垂直貼牆角度（保留中心房間立體建築感）
- * - 僅依鏡頭所在側自動 180° 水平翻面，避免從半透明牆背面看成鏡像反字
+ * - 鏡頭與水平面夾角 ≤ 60°：維持垂直貼牆角度，僅依鏡頭所在側自動 180° 水平翻面，避免背面看成反字
+ * - 鏡頭與水平面夾角 > 60°：自動改朝正上方 (+Y) 顯示，並依鏡頭右向量水平投影跟隨 360° 旋轉（零萬向鎖）
  */
 function WallAlignedFlipGateSign({
   position,
@@ -800,11 +804,22 @@ function WallAlignedFlipGateSign({
   useFrame(({ camera }) => {
     const mesh = meshRef.current;
     if (!mesh) return;
+    camera.getWorldDirection(_wallSignCamDir);
+    if (Math.abs(_wallSignCamDir.y) > WALL_SIGN_TOP_DOWN_SIN_THRESHOLD) {
+      _wallSignCamRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      _wallSignCamRight.y = 0;
+      const zRot =
+        _wallSignCamRight.lengthSq() < 1e-6
+          ? 0
+          : Math.atan2(-_wallSignCamRight.z, _wallSignCamRight.x);
+      mesh.rotation.set(-Math.PI / 2, 0, zRot);
+      return;
+    }
     mesh.getWorldPosition(worldPosRef.current);
     const dx = camera.position.x - worldPosRef.current.x;
     const dz = camera.position.z - worldPosRef.current.z;
     const dot = dx * baseNormalX + dz * baseNormalZ;
-    mesh.rotation.y = dot >= 0 ? baseRotationY : baseRotationY + Math.PI;
+    mesh.rotation.set(0, dot >= 0 ? baseRotationY : baseRotationY + Math.PI, 0);
   });
 
   return (
