@@ -10,24 +10,39 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { MANDALA_GATES, QuadrantId, RING_RADII } from '../data/mandalaData';
+import { CenterId, MANDALA_GATES, QuadrantId, RING_RADII } from '../data/mandalaData';
+import { avatarState } from './avatarState';
 
 const MANDALA_3D_ANGLE_OFFSET = 0;
 const DOUBLE_ORB_CODON_RINGS = new Set(['旋風之環', '奇蹟之環', '啟迪者之環']);
 
-const _camRight = new THREE.Vector3();
 const _tmpMat = new THREE.Matrix4();
 const _tmpPos = new THREE.Vector3();
 const _tmpQuat = new THREE.Quaternion();
 const _tmpScale = new THREE.Vector3();
-const _tmpEuler = new THREE.Euler();
+const _axisY = new THREE.Vector3(0, 1, 0);
+const _axisX = new THREE.Vector3(1, 0, 0);
+const _qY = new THREE.Quaternion();
+const _qX = new THREE.Quaternion();
 
-function getCameraHorizontalTextZRot(camera: THREE.Camera): number {
-  _camRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
-  const rx = _camRight.x;
-  const rz = _camRight.z;
-  if (rx * rx + rz * rz < 1e-8) return 0;
-  return Math.atan2(-rz, rx);
+export interface BatchedCenterSideFace {
+  pos: [number, number, number];
+  rotY: number;
+  width: number;
+  height: number;
+}
+
+export interface BatchedCenterTopGate {
+  gateNum: number;
+  x: number;
+  z: number;
+}
+
+export interface BatchedCenterGeomMeta {
+  geometry: THREE.BufferGeometry;
+  sideFaces: BatchedCenterSideFace[];
+  topY: number;
+  topGates: BatchedCenterTopGate[];
 }
 
 /**
@@ -120,7 +135,7 @@ export function BatchedHexagrams3D({
 
 /**
  * 2. 64 閘門數字環：1 顆 InstancedMesh + 8×8 Canvas Atlas（1 Draw Call，取代 64 個 troika Text）
- *    無白框、比照 2D 曼陀羅依四象限上色，維持跟隨鏡頭水平旋轉不倒立、零萬向鎖。
+ *    無白框、比照 2D 曼陀羅依四象限上色、字體加粗 1/4、固定朝向曼陀羅圓心（不跟隨鏡頭）。
  */
 export function BatchedGateNumbers3D({
   radius = RING_RADII.gateNumber,
@@ -134,7 +149,6 @@ export function BatchedGateNumbers3D({
   quadColors: Record<QuadrantId, string>;
 }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
-  const lastRotRef = useRef(Number.NaN);
 
   const atlasTexture = useMemo(() => {
     const canvas = document.createElement('canvas');
@@ -144,18 +158,25 @@ export function BatchedGateNumbers3D({
     if (ctx) {
       ctx.clearRect(0, 0, 1024, 1024);
       const cell = 128;
+      // 原本 700 74px，加粗 1/4（900 + 同色圓角外描邊 4.5px）
       ctx.font =
-        '700 74px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Segoe UI", sans-serif';
+        '900 76px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4.5;
 
       MANDALA_GATES.forEach((gate, i) => {
         const col = i % 8;
         const row = Math.floor(i / 8);
         const cx = col * cell + cell * 0.5;
         const cy = row * cell + cell * 0.5 + 3;
-        ctx.fillStyle = quadColors[gate.quadrant] || '#0f172a';
-        ctx.fillText(String(gate.gate), cx, cy);
+        const fillColor = quadColors[gate.quadrant] || '#0f172a';
+        ctx.strokeStyle = fillColor;
+        ctx.fillStyle = fillColor;
+        const label = String(gate.gate);
+        ctx.strokeText(label, cx, cy);
+        ctx.fillText(label, cx, cy);
       });
     }
     const tex = new THREE.CanvasTexture(canvas);
@@ -212,39 +233,24 @@ export function BatchedGateNumbers3D({
     };
   }, [geometry, material]);
 
-  const positionsXZ = useMemo(
-    () =>
-      MANDALA_GATES.map((g) => {
-        const a = g.angleRad + MANDALA_3D_ANGLE_OFFSET;
-        return [Math.cos(a) * radius, Math.sin(a) * radius] as const;
-      }),
-    [radius]
-  );
-
-  // Force matrix refresh when radius, y, or size changes
+  // 全部固定朝向曼陀羅圓心（文字底部朝內、頂部朝外，與 2D 曼陀羅／鹼基環一致，不跟隨鏡頭）
   useEffect(() => {
-    lastRotRef.current = Number.NaN;
-  }, [radius, y, size]);
-
-  useFrame(({ camera }) => {
     const mesh = meshRef.current;
     if (!mesh) return;
-    const zRot = getCameraHorizontalTextZRot(camera);
-    if (Math.abs(zRot - lastRotRef.current) < 1e-4) return;
-    lastRotRef.current = zRot;
-
     const tileSize = size * 1.95;
-    _tmpEuler.set(-Math.PI / 2, 0, zRot);
-    _tmpQuat.setFromEuler(_tmpEuler);
     _tmpScale.set(tileSize, tileSize, 1);
+    _qX.setFromAxisAngle(_axisX, -Math.PI / 2);
 
-    for (let i = 0; i < positionsXZ.length; i++) {
-      _tmpPos.set(positionsXZ[i][0], y, positionsXZ[i][1]);
+    for (let i = 0; i < MANDALA_GATES.length; i++) {
+      const a = MANDALA_GATES[i].angleRad + MANDALA_3D_ANGLE_OFFSET;
+      _tmpPos.set(Math.cos(a) * radius, y, Math.sin(a) * radius);
+      _qY.setFromAxisAngle(_axisY, -a - Math.PI / 2);
+      _tmpQuat.copy(_qY).multiply(_qX);
       _tmpMat.compose(_tmpPos, _tmpQuat, _tmpScale);
       mesh.setMatrixAt(i, _tmpMat);
     }
     mesh.instanceMatrix.needsUpdate = true;
-  });
+  }, [radius, y, size]);
 
   return (
     <instancedMesh
@@ -511,6 +517,380 @@ export function BatchedCodonTokens3D({
         >
           <meshStandardMaterial color="#ffffff" roughness={0.35} metalness={0.2} />
         </instancedMesh>
+      )}
+    </group>
+  );
+}
+
+/**
+ * 5. 外環 64 顆立體中心模型批次化渲染（~512 DC → 11 DC，降幅 98%）：
+ *    - 9 種中心本體：最多 9 顆 InstancedMesh（9 DC）
+ *    - 所有側面英文標籤：1 張 3×3 Canvas Atlas + 1 顆合併 BufferGeometry（1 DC）
+ *    - 64 顆頂部閘門數字：1 張 8×8 Canvas Atlas + 1 顆合併 BufferGeometry（1 DC）
+ */
+const CENTER_IDS_ORDERED: readonly CenterId[] = [
+  'head',
+  'ajna',
+  'throat',
+  'g',
+  'ego',
+  'solar',
+  'spleen',
+  'sacral',
+  'root',
+] as const;
+
+const CENTER_NAME_EN_BATCHED: Record<CenterId, string> = {
+  head: 'Head',
+  ajna: 'Mind',
+  throat: 'Throat',
+  g: 'Self',
+  ego: 'Heart',
+  solar: 'Emotion',
+  spleen: 'Spleen',
+  sacral: 'Sacral',
+  root: 'Root',
+};
+
+const CENTER_LABEL_ASPECT_BATCHED = 256 / 512;
+
+function createCenterSideAtlasTexture(): THREE.CanvasTexture {
+  const cellW = 512;
+  const cellH = 256;
+  const cols = 3;
+  const rows = 3;
+  const canvas = document.createElement('canvas');
+  canvas.width = cellW * cols;
+  canvas.height = cellH * rows;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000000';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const fontFamily = '"Georgia", "Times New Roman", "Noto Serif", serif';
+
+    CENTER_IDS_ORDERED.forEach((cid, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const label = CENTER_NAME_EN_BATCHED[cid];
+      const maxW = cellW * 0.92;
+      let fontPx = 138;
+      ctx.font = `700 ${fontPx}px ${fontFamily}`;
+      const measured = Math.max(ctx.measureText(label).width, 1);
+      if (measured > maxW) {
+        fontPx = Math.max(40, Math.floor((fontPx * maxW) / measured));
+        ctx.font = `700 ${fontPx}px ${fontFamily}`;
+      }
+      ctx.fillText(label, col * cellW + cellW * 0.5, row * cellH + cellH * 0.5 + 4);
+    });
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createCenterTopGateAtlasTexture(): THREE.CanvasTexture {
+  const cell = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = cell * 8;
+  canvas.height = cell * 8;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#0f172a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    MANDALA_GATES.forEach((gate, i) => {
+      const col = i % 8;
+      const row = Math.floor(i / 8);
+      const text = String(gate.gate);
+      const fontPx = text.length >= 2 ? 78 : 88;
+      ctx.font = `800 ${fontPx}px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif`;
+      ctx.fillText(text, col * cell + cell * 0.5, row * cell + cell * 0.5 + 3);
+    });
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function CenterBodyInstancedGroup({
+  cid,
+  geometry,
+  color,
+  matrices,
+}: {
+  cid: CenterId;
+  geometry: THREE.BufferGeometry;
+  color: string;
+  matrices: THREE.Matrix4[];
+}) {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+
+  useEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.instanceMatrix.needsUpdate = true;
+  }, [matrices]);
+
+  if (matrices.length === 0) return null;
+
+  return (
+    <instancedMesh
+      ref={meshRef}
+      name={`BatchedCenterBody_${cid}`}
+      args={[geometry, undefined, matrices.length]}
+      frustumCulled={false}
+    >
+      <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.28} />
+    </instancedMesh>
+  );
+}
+
+export function BatchedCenterMarkers3D({
+  radius = RING_RADII.centerBlock,
+  y,
+  scale,
+  labelScale,
+  topGateShowMaxY,
+  centerColorMap,
+  centerGeometries,
+}: {
+  radius?: number;
+  y: number;
+  scale: number;
+  labelScale: number;
+  topGateShowMaxY: number;
+  centerColorMap: Record<CenterId, string>;
+  centerGeometries: Partial<Record<CenterId, BatchedCenterGeomMeta>>;
+}) {
+  const topGatesMeshRef = useRef<THREE.Mesh>(null);
+
+  // 1. 9 種中心本體分組矩陣
+  const groupedMatrices = useMemo(() => {
+    const byCenter: Record<CenterId, THREE.Matrix4[]> = {
+      head: [],
+      ajna: [],
+      throat: [],
+      g: [],
+      ego: [],
+      solar: [],
+      spleen: [],
+      sacral: [],
+      root: [],
+    };
+    const scaleVec = new THREE.Vector3(scale, scale, scale);
+    const idQuat = new THREE.Quaternion();
+    for (const gate of MANDALA_GATES) {
+      const angle3D = gate.angleRad + MANDALA_3D_ANGLE_OFFSET;
+      const m = new THREE.Matrix4().compose(
+        new THREE.Vector3(Math.cos(angle3D) * radius, y, Math.sin(angle3D) * radius),
+        idQuat,
+        scaleVec
+      );
+      byCenter[gate.centerId].push(m);
+    }
+    return byCenter;
+  }, [radius, y, scale]);
+
+  // 2. 合併所有側面標籤成 1 顆 BufferGeometry（1 DC）
+  const sideLabelsGeom = useMemo(() => {
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    let vertOffset = 0;
+
+    for (const gate of MANDALA_GATES) {
+      const meta = centerGeometries[gate.centerId];
+      if (!meta || meta.sideFaces.length === 0) continue;
+      const cidIdx = CENTER_IDS_ORDERED.indexOf(gate.centerId);
+      if (cidIdx < 0) continue;
+
+      const col = cidIdx % 3;
+      const row = Math.floor(cidIdx / 3);
+      const u0 = col / 3;
+      const u1 = (col + 1) / 3;
+      const v1 = 1 - row / 3;
+      const v0 = 1 - (row + 1) / 3;
+
+      const angle3D = gate.angleRad + MANDALA_3D_ANGLE_OFFSET;
+      const cx = Math.cos(angle3D) * radius;
+      const cz = Math.sin(angle3D) * radius;
+
+      for (const face of meta.sideFaces) {
+        const targetW = face.width * labelScale;
+        const maxWByHeight =
+          (face.height * 0.96 * Math.max(1, labelScale)) / CENTER_LABEL_ASPECT_BATCHED;
+        const planeW = Math.min(targetW, maxWByHeight) * scale;
+        const planeH = planeW * CENTER_LABEL_ASPECT_BATCHED;
+        const hw = planeW * 0.5;
+        const hh = planeH * 0.5;
+
+        const fx = cx + face.pos[0] * scale;
+        const fy = y + face.pos[1] * scale;
+        const fz = cz + face.pos[2] * scale;
+        // Three.js PlaneGeometry rotation [0, rotY, 0]: local +X -> (cos(rotY), 0, -sin(rotY))
+        const cosR = Math.cos(face.rotY);
+        const sinR = Math.sin(face.rotY);
+
+        // bottom-left, bottom-right, top-right, top-left
+        positions.push(
+          fx - hw * cosR, fy - hh, fz + hw * sinR,
+          fx + hw * cosR, fy - hh, fz - hw * sinR,
+          fx + hw * cosR, fy + hh, fz - hw * sinR,
+          fx - hw * cosR, fy + hh, fz + hw * sinR
+        );
+        uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
+        indices.push(
+          vertOffset,
+          vertOffset + 1,
+          vertOffset + 2,
+          vertOffset,
+          vertOffset + 2,
+          vertOffset + 3
+        );
+        vertOffset += 4;
+      }
+    }
+
+    if (positions.length === 0) return null;
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geom.setIndex(indices);
+    geom.computeBoundingSphere();
+    return geom;
+  }, [radius, y, scale, labelScale, centerGeometries]);
+
+  // 3. 合併 64 顆頂部閘門數字成 1 顆 BufferGeometry（1 DC）
+  const topGatesGeom = useMemo(() => {
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    let vertOffset = 0;
+
+    MANDALA_GATES.forEach((gate, i) => {
+      const meta = centerGeometries[gate.centerId];
+      if (!meta) return;
+      const dot = meta.topGates.find((d) => d.gateNum === gate.gate);
+      if (!dot) return;
+
+      const col = i % 8;
+      const row = Math.floor(i / 8);
+      const u0 = col / 8;
+      const u1 = (col + 1) / 8;
+      const v1 = 1 - row / 8;
+      const v0 = 1 - (row + 1) / 8;
+
+      const angle3D = gate.angleRad + MANDALA_3D_ANGLE_OFFSET;
+      const cx = Math.cos(angle3D) * radius + dot.x * scale;
+      const cy = y + (meta.topY + 0.028) * scale;
+      const cz = Math.sin(angle3D) * radius + dot.z * scale;
+      const h = 0.21 * scale;
+
+      // Plane lying flat on XZ (rotation [-PI/2, 0, 0]): (-x,+z)=BL, (+x,+z)=BR, (+x,-z)=TR, (-x,-z)=TL
+      positions.push(
+        cx - h, cy, cz + h,
+        cx + h, cy, cz + h,
+        cx + h, cy, cz - h,
+        cx - h, cy, cz - h
+      );
+      uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
+      indices.push(
+        vertOffset,
+        vertOffset + 1,
+        vertOffset + 2,
+        vertOffset,
+        vertOffset + 2,
+        vertOffset + 3
+      );
+      vertOffset += 4;
+    });
+
+    if (positions.length === 0) return null;
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geom.setIndex(indices);
+    geom.computeBoundingSphere();
+    return geom;
+  }, [radius, y, scale, centerGeometries]);
+
+  const sideAtlasTex = useMemo(() => createCenterSideAtlasTexture(), []);
+  const topAtlasTex = useMemo(() => createCenterTopGateAtlasTexture(), []);
+
+  useEffect(() => () => sideLabelsGeom?.dispose(), [sideLabelsGeom]);
+  useEffect(() => () => topGatesGeom?.dispose(), [topGatesGeom]);
+  useEffect(() => () => sideAtlasTex.dispose(), [sideAtlasTex]);
+  useEffect(() => () => topAtlasTex.dispose(), [topAtlasTex]);
+
+  useFrame(() => {
+    const m = topGatesMeshRef.current;
+    if (m) {
+      m.visible = avatarState.position.y < topGateShowMaxY;
+    }
+  });
+
+  return (
+    <group name="BatchedCenterMarkers3D">
+      {CENTER_IDS_ORDERED.map((cid) => {
+        const meta = centerGeometries[cid];
+        if (!meta) return null;
+        return (
+          <CenterBodyInstancedGroup
+            key={cid}
+            cid={cid}
+            geometry={meta.geometry}
+            color={centerColorMap[cid]}
+            matrices={groupedMatrices[cid]}
+          />
+        );
+      })}
+
+      {sideLabelsGeom && (
+        <mesh name="BatchedCenterSideLabels3D" geometry={sideLabelsGeom} renderOrder={10}>
+          <meshBasicMaterial
+            map={sideAtlasTex}
+            transparent
+            alphaTest={0.05}
+            depthTest
+            depthWrite={false}
+            polygonOffset
+            polygonOffsetFactor={-2}
+            polygonOffsetUnits={-2}
+            side={THREE.DoubleSide}
+            toneMapped={false}
+          />
+        </mesh>
+      )}
+
+      {topGatesGeom && (
+        <mesh
+          ref={topGatesMeshRef}
+          name="BatchedCenterTopGates3D"
+          geometry={topGatesGeom}
+          visible={false}
+          renderOrder={11}
+        >
+          <meshBasicMaterial
+            map={topAtlasTex}
+            transparent
+            alphaTest={0.05}
+            depthTest
+            depthWrite={false}
+            polygonOffset
+            polygonOffsetFactor={-2}
+            polygonOffsetUnits={-2}
+            side={THREE.DoubleSide}
+            toneMapped={false}
+          />
+        </mesh>
       )}
     </group>
   );

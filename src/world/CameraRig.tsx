@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { getGateWorldPosition, MANDALA_GATES } from '../data/mandalaData';
 import { ENABLE_INTERIOR_MODE, useWorldStore } from '../store/useWorldStore';
 import { useStageStore } from '../store/useStageStore';
+import { getIcebergOuterRadius, useViewStore } from '../store/useViewStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { avatarState } from './avatarState';
 import {
@@ -96,6 +97,9 @@ export function CameraRig() {
 
   const stage = useWorldStore((s) => s.stage);
   const chart = useWorldStore((s) => s.chart);
+  const icebergLevel = useViewStore((s) => s.icebergLevel);
+  const prevIcebergLevelRef = useRef(icebergLevel);
+  const icebergZoomTargetYRef = useRef<number | null>(null);
   const cameraFocusTarget = useWorldStore((s) => s.cameraFocusTarget);
   const freeRoamResetTick = useWorldStore((s) => s.freeRoamResetTick);
   const isIdleCinematic = useWorldStore((s) => s.isIdleCinematic);
@@ -247,25 +251,26 @@ export function CameraRig() {
     mandalaCenterZ,
   ]);
 
+  // 冰山 03→11 層級變動時，若處於鳥瞰狀態，自動依目前最外層半徑平順推拉鏡頭高度
+  useEffect(() => {
+    const prev = prevIcebergLevelRef.current;
+    prevIcebergLevelRef.current = icebergLevel;
+    if (prev === icebergLevel) return;
+    if (prev <= 2 && icebergLevel >= 3) {
+      // 02→03 由 pendingBodyGraphTopDown 直接精準定點於俯視人體圖（y = 42），不觸發外拉
+      icebergZoomTargetYRef.current = null;
+      return;
+    }
+    if (icebergLevel >= 3 && isBirdEyeActiveRef.current) {
+      const outerR = getIcebergOuterRadius(icebergLevel);
+      icebergZoomTargetYRef.current = Math.max(42, Math.min(config.birdEyeHeight, outerR * 2.15));
+    }
+  }, [icebergLevel, config.birdEyeHeight]);
+
   // 掛載時立即把鏡頭與 OrbitControls target 對準曼陀羅版塊中心
-  // 若是從 02 平面切換至 03 立體，則維持「正上方俯視中央人體圖」的同視角高度，不拉遠跳到整個曼陀羅
   useEffect(() => {
     const controls = controlsRef.current;
     if (!controls) return;
-    const stayBodyGraphTopDown = useStageStore.getState().consumeBodyGraphTopDown();
-    if (stayBodyGraphTopDown) {
-      camera.position.set(0, 42, mandalaCenterZ + 0.05);
-      controls.target.set(0, 0, mandalaCenterZ);
-      controls.update();
-      isBirdEyeActiveRef.current = true;
-      freeRoamGlideRef.current = false;
-      resumingFlightRef.current = false;
-      prevModeRef.current = 'free-roam';
-      if (useStageStore.getState().stage !== 'free-roam') {
-        useStageStore.setState({ stage: 'free-roam', interiorSpace: null, cameraFocusTarget: null });
-      }
-      return;
-    }
     camera.position.copy(desiredPos);
     controls.target.copy(desiredTarget);
     controls.update();
@@ -282,6 +287,22 @@ export function CameraRig() {
   useFrame((_, delta) => {
     const controls = controlsRef.current;
     if (!controls) return;
+
+    // 02 平面 → 03 立體瞬切：在常駐 Canvas 的第一幀立即將鏡頭定於中央人體圖正上方俯視（不拉遠到整個曼陀羅）
+    if (useStageStore.getState().consumeBodyGraphTopDown()) {
+      camera.position.set(0, 42, mandalaCenterZ + 0.05);
+      controls.target.set(0, 0, mandalaCenterZ);
+      controls.update();
+      isBirdEyeActiveRef.current = true;
+      freeRoamGlideRef.current = false;
+      resumingFlightRef.current = false;
+      icebergZoomTargetYRef.current = null;
+      prevModeRef.current = 'free-roam';
+      if (useStageStore.getState().stage !== 'free-roam') {
+        useStageStore.setState({ stage: 'free-roam', interiorSpace: null, cameraFocusTarget: null });
+      }
+      return;
+    }
 
     const currentMode: RigMode = interiorSpace
       ? 'interior'
@@ -748,17 +769,28 @@ export function CameraRig() {
     if (isUserInteracting.current) {
       freeRoamGlideRef.current = false;
       resumingFlightRef.current = false;
+      icebergZoomTargetYRef.current = null;
     }
 
     if (cameraFocusTarget && !isUserInteracting.current) {
       isBirdEyeActiveRef.current = false;
       resumingFlightRef.current = false;
+      icebergZoomTargetYRef.current = null;
       const lerpAlpha = 1 - Math.exp(-delta * 3.5);
       avatarState.position.lerp(desiredTarget, lerpAlpha);
       camera.position.lerp(desiredPos, lerpAlpha);
       controls.target.lerp(avatarState.position, lerpAlpha);
       if (camera.position.distanceTo(desiredPos) < 0.5) {
         useWorldStore.setState({ cameraFocusTarget: null });
+      }
+    } else if (icebergZoomTargetYRef.current !== null && !isUserInteracting.current) {
+      const targetY = icebergZoomTargetYRef.current;
+      const lerpAlpha = 1 - Math.exp(-delta * 4.5);
+      desiredCamVec.set(0, targetY, mandalaCenterZ + 0.1);
+      camera.position.lerp(desiredCamVec, lerpAlpha);
+      controls.target.lerp(desiredTarget, lerpAlpha);
+      if (camera.position.distanceTo(desiredCamVec) < 0.5) {
+        icebergZoomTargetYRef.current = null;
       }
     } else if (freeRoamGlideRef.current) {
       const lerpAlpha = 1 - Math.exp(-delta * 3.8);

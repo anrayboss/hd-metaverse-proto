@@ -40,10 +40,11 @@ export function App() {
     >
       {displayMode !== 'universe-3d' ? (
         <FlatChartStage />
-      ) : isFlatIceberg ? (
-        <IcebergFlat2DView />
       ) : (
-        <UniverseScene />
+        <>
+          <UniverseScene paused={isFlatIceberg} />
+          {isFlatIceberg && <IcebergFlat2DView />}
+        </>
       )}
       <HudOverlay />
       <PlayerEyeMenu />

@@ -12,7 +12,7 @@ import { IS_DEV_SERVER } from '../utils/appMode';
 import { useWorldStore } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 
-export function UniverseScene() {
+export function UniverseScene({ paused = false }: { paused?: boolean }) {
   const clearSelection = useWorldStore((s) => s.clearSelection);
   const theme = useWorldStore((s) => s.theme);
   const config = useSceneConfigStore((s) => s.config);
@@ -23,6 +23,7 @@ export function UniverseScene() {
   return (
     <div className="canvas-wrapper">
       <Canvas
+        frameloop={paused ? 'demand' : 'always'}
         camera={{ position: [0, config.birdEyeHeight, mandalaCenterZ + 0.1], fov: 48, near: 0.05, far: 5000 }}
         gl={{ antialias: true, logarithmicDepthBuffer: true }}
         dpr={[1, 2]}

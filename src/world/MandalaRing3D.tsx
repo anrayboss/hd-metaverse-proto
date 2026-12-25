@@ -3,9 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import {
-  CENTERS,
   CenterId,
-  CenterInfo,
   GATE_BY_NUMBER,
   MANDALA_GATES,
   QuadrantId,
@@ -20,10 +18,11 @@ import {
   TERM_MAP,
 } from '../engine/hdCalculator';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
-import { MandalaLayerKey, useViewStore } from '../store/useViewStore';
+import { useViewStore } from '../store/useViewStore';
 import { useDisplayDerived } from '../store/chartSelectors';
-import { avatarState } from './avatarState';
 import {
+  BatchedCenterGeomMeta,
+  BatchedCenterMarkers3D,
   BatchedCodonTokens3D,
   BatchedDnaBases3D,
   BatchedGateNumbers3D,
@@ -349,71 +348,10 @@ const CENTER_NAME_TO_ID: Record<string, CenterId> = {
   center_root: 'root',
 };
 
-/** 對齊 MD data.md L8-L18 之九中心 name-EN 欄位 */
-const CENTER_NAME_EN: Record<CenterId, string> = {
-  head: 'Head',
-  ajna: 'Mind',
-  throat: 'Throat',
-  g: 'Self',
-  ego: 'Heart',
-  solar: 'Emotion',
-  spleen: 'Spleen',
-  sacral: 'Sacral',
-  root: 'Root',
-};
-
 const TRIANGLE_CENTER_IDS = new Set<CenterId>(['head', 'ajna', 'ego', 'solar', 'spleen']);
-const CENTER_SIDE_LABEL_TEX_CACHE = new Map<string, THREE.CanvasTexture>();
-const CENTER_LABEL_ASPECT = 256 / 512;
 const CENTER_LABEL_CAM_FWD = new THREE.Vector3();
 const CENTER_LABEL_CAM_RIGHT = new THREE.Vector3();
 const CENTER_LABEL_WORLD_UP = new THREE.Vector3(0, 1, 0);
-
-function getCenterSideLabelTexture(label: string): THREE.CanvasTexture {
-  const cached = CENTER_SIDE_LABEL_TEX_CACHE.get(label);
-  if (cached) return cached;
-
-  const w = 512;
-  const h = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#000000';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const fontFamily = '"Georgia", "Times New Roman", "Noto Serif", serif';
-    const lines = label.split('\n');
-    const maxW = w * 0.92;
-
-    let fontPx = lines.length > 1 ? 104 : 138;
-    ctx.font = `700 ${fontPx}px ${fontFamily}`;
-    const widest = Math.max(...lines.map((ln) => ctx.measureText(ln).width), 1);
-    if (widest > maxW) {
-      fontPx = Math.max(40, Math.floor((fontPx * maxW) / widest));
-      ctx.font = `700 ${fontPx}px ${fontFamily}`;
-    }
-
-    if (lines.length === 1) {
-      ctx.fillText(lines[0], w / 2, h / 2 + 4);
-    } else {
-      const lineStep = fontPx * 1.08;
-      const startY = h / 2 - ((lines.length - 1) * lineStep) / 2 + 2;
-      lines.forEach((ln, idx) => {
-        ctx.fillText(ln, w / 2, startY + idx * lineStep);
-      });
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 16;
-  tex.needsUpdate = true;
-  CENTER_SIDE_LABEL_TEX_CACHE.set(label, tex);
-  return tex;
-}
 
 interface CenterSideFaceMeta {
   pos: [number, number, number];
@@ -428,42 +366,7 @@ interface CenterTopGateDot {
   z: number;
 }
 
-interface CenterMarkerGeomMeta {
-  geometry: THREE.BufferGeometry;
-  sideFaces: CenterSideFaceMeta[];
-  topY: number;
-  topGates: CenterTopGateDot[];
-}
-
-const CENTER_TOP_GATE_NUM_TEX_CACHE = new Map<number, THREE.CanvasTexture>();
-
-function getCenterTopGateNumTexture(gateNum: number): THREE.CanvasTexture {
-  const cached = CENTER_TOP_GATE_NUM_TEX_CACHE.get(gateNum);
-  if (cached) return cached;
-
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.clearRect(0, 0, size, size);
-    ctx.fillStyle = '#0f172a';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const text = String(gateNum);
-    const fontPx = text.length >= 2 ? 78 : 88;
-    ctx.font = `800 ${fontPx}px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif`;
-    ctx.fillText(text, size / 2, size / 2 + 3);
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 16;
-  tex.needsUpdate = true;
-  CENTER_TOP_GATE_NUM_TEX_CACHE.set(gateNum, tex);
-  return tex;
-}
+type CenterMarkerGeomMeta = BatchedCenterGeomMeta;
 
 /**
  * 從已置中並正規化的中心 GLB 幾何中，自動聚類垂直側面三角面，
@@ -659,136 +562,6 @@ function getCameraHorizontalTextZRot(camera: THREE.Camera): number {
   return Math.atan2(-CENTER_LABEL_CAM_RIGHT.z, CENTER_LABEL_CAM_RIGHT.x);
 }
 
-function CenterMiniMarker({
-  centerId,
-  activeGateNum,
-  shape,
-  color,
-  position,
-  scale,
-  labelScale,
-  topGateShowMaxY,
-  customGeomMeta,
-}: {
-  centerId: CenterId;
-  activeGateNum: number;
-  shape: CenterInfo['shape'];
-  color: string;
-  position: [number, number, number];
-  scale: number;
-  labelScale: number;
-  topGateShowMaxY: number;
-  customGeomMeta?: CenterMarkerGeomMeta;
-}) {
-  const markerGroupRef = useRef<THREE.Group>(null);
-  const topGatesGroupRef = useRef<THREE.Group>(null);
-  const labelEn = CENTER_NAME_EN[centerId];
-  const labelTex = useMemo(() => getCenterSideLabelTexture(labelEn), [labelEn]);
-  const activeGateTex = useMemo(() => getCenterTopGateNumTexture(activeGateNum), [activeGateNum]);
-
-  useFrame(({ camera }) => {
-    const grp = markerGroupRef.current;
-    if (grp) {
-      // 外環立體中心水平面向鏡頭實際位置（旋轉與平移皆即時跟隨）
-      grp.rotation.y = getFaceCameraHorizontalYaw(grp, camera);
-    }
-
-    // 僅於金探子飛行高度 < topGateShowMaxY 時顯示上蓋當前閘門數字
-    if (topGatesGroupRef.current) {
-      topGatesGroupRef.current.visible = avatarState.position.y < topGateShowMaxY;
-    }
-  });
-
-  const rotZ =
-    shape === 'triangle-down'
-      ? Math.PI
-      : shape === 'triangle-left'
-        ? Math.PI / 2
-        : shape === 'triangle-right'
-          ? -Math.PI / 2
-          : 0;
-
-  const sideFaces = customGeomMeta?.sideFaces ?? [];
-  const topY = customGeomMeta?.topY ?? 0.5;
-  const activeGateDot = customGeomMeta?.topGates.find((d) => d.gateNum === activeGateNum) ?? null;
-
-  return (
-    <group ref={markerGroupRef} position={position} scale={scale}>
-      {customGeomMeta ? (
-        <mesh geometry={customGeomMeta.geometry}>
-          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.28} />
-        </mesh>
-      ) : (
-        <mesh rotation={[0, 0, rotZ]}>
-          {shape === 'diamond' ? (
-            <octahedronGeometry args={[1.15, 0]} />
-          ) : shape === 'square' ? (
-            <boxGeometry args={[1.65, 1.0, 1.65]} />
-          ) : (
-            <cylinderGeometry args={[0.1, 1.25, 1.0, 3]} />
-          )}
-          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.28} />
-        </mesh>
-      )}
-
-      {/* 上蓋閘門標示（金探子高度 < topGateShowMaxY 顯示；對齊中央人體圖已微調之閘門位置，不顯示其他閘門灰點） */}
-      {activeGateDot && (
-        <group ref={topGatesGroupRef} visible={false}>
-          <mesh
-            position={[activeGateDot.x, topY + 0.028, activeGateDot.z]}
-            rotation={[-Math.PI / 2, 0, 0]}
-            renderOrder={11}
-          >
-            <planeGeometry args={[0.42, 0.42]} />
-            <meshBasicMaterial
-              map={activeGateTex}
-              transparent
-              alphaTest={0.05}
-              depthTest
-              depthWrite={false}
-              polygonOffset
-              polygonOffsetFactor={-2}
-              polygonOffsetUnits={-2}
-              side={THREE.DoubleSide}
-              toneMapped={false}
-            />
-          </mesh>
-        </group>
-      )}
-
-      {/* 每個側面的正中央：黑色襯線體英文標籤 */}
-      {sideFaces.map((face, idx) => {
-        const targetW = face.width * labelScale;
-        const maxWByHeight = (face.height * 0.96 * Math.max(1, labelScale)) / CENTER_LABEL_ASPECT;
-        const planeW = Math.min(targetW, maxWByHeight);
-        const planeH = planeW * CENTER_LABEL_ASPECT;
-        return (
-          <mesh
-            key={idx}
-            position={face.pos}
-            rotation={[0, face.rotY, 0]}
-            renderOrder={10}
-          >
-            <planeGeometry args={[planeW, planeH]} />
-            <meshBasicMaterial
-              map={labelTex}
-              transparent
-              alphaTest={0.05}
-              depthTest
-              depthWrite={false}
-              polygonOffset
-              polygonOffsetFactor={-2}
-              polygonOffsetUnits={-2}
-              side={THREE.DoubleSide}
-              toneMapped={false}
-            />
-          </mesh>
-        );
-      })}
-    </group>
-  );
-}
-
 /**
  * 02 Zen HD 兩側平面純文字（左側 Gate 16 管線外：能量區塊；右側 Gate 35 管線外：模式）
  */
@@ -875,14 +648,11 @@ interface DynamicRingLayout {
 }
 
 /**
- * 依冰山顯示層級與使用者自訂層次排序（mandalaLayerOrder），由內向外即時運算各環半徑，
- * 不留空白斷層，底盤與所有分割線自動縮放貼合。
+ * 固定半徑曼陀羅佈局（完全對齊 RING_RADII 與 人類設計宇宙.md 03→11 層級表）：
+ * - 每層擁有唯一固定半徑（與閘門走廊 100% 對齊，不內縮不重排）
+ * - 11 鹼基無地板（discRadius 僅包覆至第 10 層外緣或目前開啟之有地板最外層），鹼基懸浮於外圈虛空
  */
-function computeDynamicRingLayout(
-  icebergLevel: number,
-  layerOrder: MandalaLayerKey[],
-  hiddenLayers: MandalaLayerKey[]
-): DynamicRingLayout {
+function computeFixedRingLayout(icebergLevel: number): DynamicRingLayout {
   const lineBlockBands: Array<[number, number]> = [[32.5, 34.5]];
   const bands64: Array<[number, number]> = [[RING_RADII.atriumMax, 34.5]];
   const ringCircles: Array<{ r: number; w: number }> = [
@@ -899,76 +669,82 @@ function computeDynamicRingLayout(
     ringCircles,
   };
 
-  let r = 34.5;
-  let prevEndedWithLineBand = true;
+  let outerFloorR = 34.5;
 
-  const insertLineBand = () => {
-    lineBlockBands.push([r, r + 2.0]);
-    ringCircles.push({ r: r + 2.0, w: 2.0 });
-    r += 2.0;
-    prevEndedWithLineBand = true;
+  const addLineBand = (rIn: number, rOut: number) => {
+    lineBlockBands.push([rIn, rOut]);
+    ringCircles.push({ r: rOut, w: 2.0 });
+    outerFloorR = Math.max(outerFloorR, rOut);
   };
 
-  const allocBand = (
-    width: number,
-    is64Split: boolean,
-    addLineBandAfter: boolean,
-    requireLineBandBefore = false
-  ): RingBandSlot => {
-    if (requireLineBandBefore && !prevEndedWithLineBand) {
-      insertLineBand();
-    }
-    const rIn = r;
-    const rOut = r + width;
-    const rMid = (rIn + rOut) * 0.5;
+  const addFloorBand = (rIn: number, rOut: number, is64Split: boolean): RingBandSlot => {
     if (is64Split) bands64.push([rIn, rOut]);
     ringCircles.push({ r: rOut, w: 2.0 });
-    r = rOut;
-    prevEndedWithLineBand = false;
-    if (addLineBandAfter) {
-      insertLineBand();
-    }
-    return { rIn, rOut, rMid };
+    outerFloorR = Math.max(outerFloorR, rOut);
+    return { rIn, rOut, rMid: (rIn + rOut) * 0.5 };
   };
 
-  const hiddenSet = new Set(hiddenLayers);
-  const activeCount = Math.max(0, icebergLevel - 2);
-  const activeKeys = layerOrder.slice(0, activeCount).filter((k) => !hiddenSet.has(k));
-
-  for (let i = 0; i < activeKeys.length; i++) {
-    const key = activeKeys[i];
-    const hasNext = i < activeKeys.length - 1;
-    if (key === 'gate') {
-      layout.gateNumber = allocBand(4.4, true, false);
-    } else if (key === 'hexagram') {
-      layout.hexagram = allocBand(7.0, true, hasNext);
-    } else if (key === 'zodiac') {
-      layout.zodiac = allocBand(7.0, false, true);
-    } else if (key === 'quadrant') {
-      layout.quadrant = allocBand(7.0, false, true);
-    } else if (key === 'trigram') {
-      layout.trigram = allocBand(7.0, false, true);
-    } else if (key === 'godhead') {
-      layout.godhead = allocBand(7.0, false, true);
-    } else if (key === 'dnaBase') {
-      layout.dnaBase = allocBand(6.8, true, false);
-    } else if (key === 'codon') {
-      // 密碼子與相鄰其他層之間都畫出爻線層
-      layout.codon = allocBand(4.2, true, hasNext, true);
-    } else if (key === 'centerBlock') {
-      layout.centerBlock = allocBand(7.0, true, false);
+  // 03 密碼子（前後皆有爻線環）
+  if (icebergLevel >= 3) {
+    layout.codon = addFloorBand(34.5, 38.8, true);
+    if (icebergLevel >= 4) {
+      addLineBand(38.8, 40.8);
     }
   }
+  // 04 三爻(八卦)
+  if (icebergLevel >= 4) {
+    layout.trigram = addFloorBand(40.8, 47.8, false);
+    if (icebergLevel >= 5) {
+      addLineBand(47.8, 49.8);
+    }
+  }
+  // 05 星座
+  if (icebergLevel >= 5) {
+    layout.zodiac = addFloorBand(49.8, 56.8, false);
+    if (icebergLevel >= 6) {
+      addLineBand(56.8, 58.8);
+    }
+  }
+  // 06 四爻(神格)
+  if (icebergLevel >= 6) {
+    layout.godhead = addFloorBand(58.8, 65.8, false);
+    if (icebergLevel >= 7) {
+      addLineBand(65.8, 67.8);
+    }
+  }
+  // 07 九中心（立體中心環）
+  if (icebergLevel >= 7) {
+    layout.centerBlock = addFloorBand(67.8, 74.8, true);
+  }
+  // 08 閘門（數字環）
+  if (icebergLevel >= 8) {
+    layout.gateNumber = addFloorBand(74.8, 79.2, true);
+  }
+  // 09 二爻(四象)
+  if (icebergLevel >= 9) {
+    layout.quadrant = addFloorBand(79.2, 86.2, false);
+    if (icebergLevel >= 10) {
+      addLineBand(86.2, 88.2);
+    }
+  }
+  // 10 卦象
+  if (icebergLevel >= 10) {
+    layout.hexagram = addFloorBand(88.2, 95.8, true);
+    addLineBand(95.8, 97.8);
+  }
+  // 11 鹼基（無地板！直接懸浮於最外圈底板之外）
+  if (icebergLevel >= 11) {
+    layout.dnaBase = { rIn: 99.0, rOut: 105.8, rMid: 102.4 };
+  }
 
-  layout.outerContentRadius = r;
-  layout.discRadius = r + 1.8;
+  layout.outerContentRadius = outerFloorR;
+  layout.discRadius = outerFloorR + 1.4;
   return layout;
 }
 
 /**
- * 大阪世博「大屋根」扁平厚圓環（動態由內向外排列）
- * - 依「人類設計冰山」層級 03→10（8 層獨立可拖曳排序與單層顯隱）即時重算半徑
- * - 結合 MandalaBatchedLayers 合併幾何／InstancedMesh 將 Draw Calls 壓低至 < 100
+ * 大阪世博「大屋根」扁平厚圓環（固定實體半徑＋冰山 03→11 逐層點亮）
+ * - 結合 MandalaBatchedLayers 合併幾何／InstancedMesh 將全場景 Draw Calls 壓低至 < 120
  */
 export function MandalaRing3D() {
   const chart = useWorldStore((s) => s.chart);
@@ -976,8 +752,6 @@ export function MandalaRing3D() {
   const planetToggles = useWorldStore((s) => s.planetToggles);
   const theme = useWorldStore((s) => s.theme);
   const icebergLevel = useViewStore((s) => s.icebergLevel);
-  const mandalaLayerOrder = useViewStore((s) => s.mandalaLayerOrder);
-  const hiddenMandalaLayers = useViewStore((s) => s.hiddenMandalaLayers);
   const { derived } = useDisplayDerived();
   const config = useSceneConfigStore((s) => s.config);
   const isLight = theme === 'light';
@@ -985,10 +759,7 @@ export function MandalaRing3D() {
   const showZenLabels = icebergLevel >= 3;
   const showBaseMandala = icebergLevel >= 3;
 
-  const ringLayout = useMemo(
-    () => computeDynamicRingLayout(icebergLevel, mandalaLayerOrder, hiddenMandalaLayers),
-    [icebergLevel, mandalaLayerOrder, hiddenMandalaLayers]
-  );
+  const ringLayout = useMemo(() => computeFixedRingLayout(icebergLevel), [icebergLevel]);
 
   const quadNumColors: Record<QuadrantId, string> = useMemo(
     () => ({
@@ -1004,8 +775,6 @@ export function MandalaRing3D() {
       config.colorQuadMutation,
     ]
   );
-
-  const centerMap = useMemo(() => Object.fromEntries(CENTERS.map((c) => [c.id, c])), []);
 
   // 從 bodygraph.glb 抽取 9 個中心模型幾何、各側面正中央資訊與各中心上蓋的閘門相對位置
   const { scene: bodyGraphScene } = useGLTF(BODYGRAPH_GLB_URL);
@@ -1639,32 +1408,18 @@ export function MandalaRing3D() {
             <BatchedCodonTokens3D radius={ringLayout.codon.rMid} y={config.codonTokenY} />
           )}
 
-          {/* 獨立開關：外環 64 顆立體中心模型（動態半徑，預設關閉） */}
-          {ringLayout.centerBlock &&
-            MANDALA_GATES.map((gate) => {
-              const angle3D = gate.angleRad + MANDALA_3D_ANGLE_OFFSET;
-              const rCenter = ringLayout.centerBlock!.rMid;
-              const centerPos: [number, number, number] = [
-                Math.cos(angle3D) * rCenter,
-                config.centerMarkerY,
-                Math.sin(angle3D) * rCenter,
-              ];
-              const cInfo = centerMap[gate.centerId];
-              return (
-                <CenterMiniMarker
-                  key={`cm-${gate.gate}`}
-                  centerId={gate.centerId}
-                  activeGateNum={gate.gate}
-                  shape={cInfo.shape}
-                  color={centerColorMap[gate.centerId]}
-                  position={centerPos}
-                  scale={config.centerMarkerScale}
-                  labelScale={config.centerMarkerLabelScale}
-                  topGateShowMaxY={config.centerTopGateShowMaxY}
-                  customGeomMeta={centerGeometries[gate.centerId]}
-                />
-              );
-            })}
+          {/* 07 九中心：批次化外環 64 顆立體中心模型（~512 DC → 11 DC） */}
+          {ringLayout.centerBlock && (
+            <BatchedCenterMarkers3D
+              radius={ringLayout.centerBlock.rMid}
+              y={config.centerMarkerY}
+              scale={config.centerMarkerScale}
+              labelScale={config.centerMarkerLabelScale}
+              topGateShowMaxY={config.centerTopGateShowMaxY}
+              centerColorMap={centerColorMap}
+              centerGeometries={centerGeometries}
+            />
+          )}
         </>
       )}
     </group>
