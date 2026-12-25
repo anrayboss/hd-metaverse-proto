@@ -3,7 +3,7 @@ import { CENTERS, CenterId, GATE_BY_NUMBER } from '../data/mandalaData';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { getMandalaCenterZ } from '../world/WorldMapPreview3D';
 import { getCenterSpawnWorldPos } from '../world/bodyGraphPhysics';
-import { useWorldStore } from '../store/useWorldStore';
+import { useWorldStore, VariableDetailLevel } from '../store/useWorldStore';
 
 const COVERING_GATES = new Set([15, 5, 2, 14, 46, 29]);
 
@@ -49,13 +49,20 @@ function loadBodyGraphSvg(): Promise<string> {
  *   1. 點擊閘門數字（透穿命中定義圈圈）、閘門定義圈圈或通道填色範圍 → 切換至 3D 並飛入該閘門走廊
  *   2. 點擊九中心（排除閘門定義圈圈範圍）→ 切換至 3D 並進入該中心內部空間
  */
-export function BodyGraph2DSvg({ className = '' }: { className?: string }) {
+export function BodyGraph2DSvg({
+  className = '',
+  overrideVariableDetailLevel,
+}: {
+  className?: string;
+  overrideVariableDetailLevel?: VariableDetailLevel;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [svgMarkup, setSvgMarkup] = useState<string>(cachedSvgMarkup || '');
 
   const chart = useWorldStore((s) => s.chart);
   const viewMode = useWorldStore((s) => s.viewMode);
-  const variableDetailLevel = useWorldStore((s) => s.variableDetailLevel);
+  const storeVariableDetailLevel = useWorldStore((s) => s.variableDetailLevel);
+  const variableDetailLevel = overrideVariableDetailLevel ?? storeVariableDetailLevel;
   const planetToggles = useWorldStore((s) => s.planetToggles);
   const theme = useWorldStore((s) => s.theme);
   const config = useSceneConfigStore((s) => s.config);

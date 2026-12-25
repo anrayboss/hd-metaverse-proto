@@ -193,9 +193,6 @@ const STUDIO_PARAM_SPECS: Record<StudioNumericKey, ParamSpec> = {
   zenLabelOffsetX: { min: 6, max: 24, step: 0.2, label: 'ZenHD 側標左右距' },
   zenLabelOffsetZ: { min: -14, max: 14, step: 0.2, label: 'ZenHD 側標前後偏移' },
   zenLabelY: { min: 0.05, max: 4.0, step: 0.05, label: 'ZenHD 側標高度' },
-  marketTableScale: { min: 0.5, max: 2.0, step: 0.05, label: '市面地板表格縮放' },
-  marketTableOffsetX: { min: 8, max: 26, step: 0.2, label: '市面星體表左右距' },
-  marketTableY: { min: 0.05, max: 3.0, step: 0.02, label: '市面地板表格高度' },
   // 通道管線與匯流點
   channelRadius: { min: 0.06, max: 0.8, step: 0.01, label: '一般通道管徑' },
   channelActiveRadius: { min: 0.08, max: 1.0, step: 0.01, label: '定義通道管徑' },
@@ -358,9 +355,6 @@ export function SceneStudioPanel() {
           zenLabelOffsetX: numCtrl('zenLabelOffsetX'),
           zenLabelOffsetZ: numCtrl('zenLabelOffsetZ'),
           zenLabelY: numCtrl('zenLabelY'),
-          marketTableScale: numCtrl('marketTableScale'),
-          marketTableOffsetX: numCtrl('marketTableOffsetX'),
-          marketTableY: numCtrl('marketTableY'),
         },
         { collapsed: true }
       ),

@@ -90,7 +90,7 @@ function EmbeddedIcebergSlider() {
     return () => el.removeEventListener('wheel', onWheel);
   }, [stepIcebergLevel]);
 
-  const activeLevel = Math.max(1, Math.min(8, icebergLevel)) as IcebergLevel;
+  const activeLevel = Math.max(1, Math.min(10, icebergLevel)) as IcebergLevel;
   const activeMeta = steps.find((m) => m.level === activeLevel) ?? steps[0];
   const ratio = (activeLevel - 1) / (steps.length - 1);
 
@@ -166,7 +166,7 @@ function EmbeddedIcebergSlider() {
           role="slider"
           aria-label="人類設計冰山層級"
           aria-valuemin={1}
-          aria-valuemax={8}
+          aria-valuemax={10}
           aria-valuenow={activeLevel}
           aria-valuetext={`${activeMeta.code} ${activeMeta.label}`}
           onPointerDown={(e) => {
@@ -227,7 +227,7 @@ function EmbeddedIcebergSlider() {
           </div>
         </div>
 
-        {/* 右側層級刻度文字框（無 hover 標籤，最右側附 ☰ 漢堡拖曳排序把手） */}
+        {/* 右側層級刻度文字框（無 hover 標籤，03～10 最右側附 ☰ 漢堡拖曳排序把手；01、02 不放把手） */}
         <div className="eye-iceberg-ticks">
           {steps.map((m, rowIdx) => {
             const orderIdx = rowIdx >= 2 ? rowIdx - 2 : -1;
@@ -245,18 +245,18 @@ function EmbeddedIcebergSlider() {
               >
                 <span className="eye-iceberg-tick__code">{m.code}</span>
                 <span className="eye-iceberg-tick__label">{m.label}</span>
-                <span
-                  className={`eye-iceberg-tick__grip ${orderIdx < 0 ? 'eye-iceberg-tick__grip--fixed' : ''}`}
-                  onPointerDown={
-                    orderIdx >= 0 ? (e) => handleHamburgerDown(e, orderIdx) : undefined
-                  }
-                  onPointerMove={orderIdx >= 0 ? handleHamburgerMove : undefined}
-                  onPointerUp={orderIdx >= 0 ? handleHamburgerUp : undefined}
-                  onPointerCancel={orderIdx >= 0 ? handleHamburgerUp : undefined}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  ☰
-                </span>
+                {orderIdx >= 0 && (
+                  <span
+                    className="eye-iceberg-tick__grip"
+                    onPointerDown={(e) => handleHamburgerDown(e, orderIdx)}
+                    onPointerMove={handleHamburgerMove}
+                    onPointerUp={handleHamburgerUp}
+                    onPointerCancel={handleHamburgerUp}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    ☰
+                  </span>
+                )}
               </div>
             );
           })}
@@ -277,8 +277,6 @@ export function PlayerEyeMenu() {
   const togglePlanet = useViewStore((s) => s.togglePlanet);
   const variableDetailLevel = useViewStore((s) => s.variableDetailLevel);
   const setVariableDetailLevel = useViewStore((s) => s.setVariableDetailLevel);
-  const showCenterMarkerRing = useViewStore((s) => s.showCenterMarkerRing);
-  const toggleCenterMarkerRing = useViewStore((s) => s.toggleCenterMarkerRing);
 
   const config = useSceneConfigStore((s) => s.config);
   const setConfig = useSceneConfigStore((s) => s.setConfig);
@@ -366,17 +364,7 @@ export function PlayerEyeMenu() {
                   </div>
                 </div>
 
-                {/* 立體中心環切換 (checkbox) */}
-                <label className="eye-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={showCenterMarkerRing}
-                    onChange={toggleCenterMarkerRing}
-                  />
-                  <span>顯示外環 64 顆立體中心環</span>
-                </label>
-
-                {/* 人類設計冰山 01→08 縱向滾軸＋☰ 漢堡拖曳排序 */}
+                {/* 人類設計冰山 01→10 縱向滾軸＋☰ 漢堡拖曳排序 */}
                 <EmbeddedIcebergSlider />
               </div>
             )}

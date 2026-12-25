@@ -91,10 +91,6 @@ export interface SceneConfig {
   zenLabelOffsetX: number;
   zenLabelOffsetZ: number;
   zenLabelY: number;
-  // 01 市面人類圖 3D 地板表格排版
-  marketTableScale: number;
-  marketTableOffsetX: number;
-  marketTableY: number;
   // 通道管線與匯流點
   channelRadius: number;
   channelActiveRadius: number;
@@ -235,9 +231,6 @@ export const DEFAULT_SCENE_CONFIG: SceneConfig = {
   zenLabelOffsetX: rawInitial.zenLabelOffsetX ?? 12.8,
   zenLabelOffsetZ: rawInitial.zenLabelOffsetZ ?? -3.2,
   zenLabelY: rawInitial.zenLabelY ?? 0.28,
-  marketTableScale: rawInitial.marketTableScale ?? 1.0,
-  marketTableOffsetX: rawInitial.marketTableOffsetX ?? 13.5,
-  marketTableY: rawInitial.marketTableY ?? 0.16,
   gateDigitOffsets: { ...(rawInitial.gateDigitOffsets ?? {}) },
   studioFolderOrder: Array.isArray(rawInitial.studioFolderOrder)
     ? [...rawInitial.studioFolderOrder]

@@ -5,7 +5,6 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import { getGateWorldPosition, MANDALA_GATES } from '../data/mandalaData';
 import { ENABLE_INTERIOR_MODE, useWorldStore } from '../store/useWorldStore';
-import { useViewStore } from '../store/useViewStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { avatarState } from './avatarState';
 import {
@@ -48,8 +47,7 @@ function getCameraPlanarBasis(
 }
 
 export function CameraRig() {
-  const { camera, size } = useThree();
-  const icebergLevel = useViewStore((s) => s.icebergLevel);
+  const { camera } = useThree();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const keysPressed = useRef<Record<string, boolean>>({});
   const isUserInteracting = useRef(false);
@@ -258,20 +256,6 @@ export function CameraRig() {
   useFrame((_, delta) => {
     const controls = controlsRef.current;
     if (!controls) return;
-
-    // 01 市面人類圖層級：將視角鎖定在正上方垂直鳥瞰，自動對準桌機／手機地板版面中心
-    if (icebergLevel === 1 && !interiorSpace && !editGateDigits) {
-      const isPortrait = size.width < size.height;
-      const s = config.marketTableScale;
-      const targetX = isPortrait ? 0 : 12.5 * s;
-      const targetZ = isPortrait ? mandalaCenterZ + 11.5 * s : mandalaCenterZ;
-      const targetY = (isPortrait ? 86 : 64) * s;
-      const alpha = Math.min(1, delta * 8);
-      controls.target.lerp(desiredCamVec.set(targetX, config.floorY, targetZ), alpha);
-      camera.position.lerp(nextAvatarPos.set(targetX, targetY, targetZ + 0.02), alpha);
-      controls.update();
-      return;
-    }
 
     const currentMode: RigMode = interiorSpace
       ? 'interior'
@@ -916,25 +900,23 @@ export function CameraRig() {
   });
 
   const inInterior = interiorSpace !== null;
-  const isMarketLocked = icebergLevel === 1 && !inInterior && !editGateDigits;
 
   return (
     <OrbitControls
       ref={controlsRef}
-      enabled={!isDraggingGateDigit && !isMarketLocked}
+      enabled={!isDraggingGateDigit}
       enableDamping
       dampingFactor={0.07}
-      enableRotate={!editGateDigits && !isMarketLocked}
-      enablePan={(editGateDigits || stage === 'free-roam' || inInterior) && !isMarketLocked}
+      enableRotate={!editGateDigits}
+      enablePan={editGateDigits || stage === 'free-roam' || inInterior}
       enableZoom={
-        !isMarketLocked &&
-        (editGateDigits ||
-          stage === 'free-roam' ||
-          stage === 'bodygraph' ||
-          stage === 'intro' ||
-          stage === 'corridor' ||
-          stage === 'black-sun' ||
-          inInterior)
+        editGateDigits ||
+        stage === 'free-roam' ||
+        stage === 'bodygraph' ||
+        stage === 'intro' ||
+        stage === 'corridor' ||
+        stage === 'black-sun' ||
+        inInterior
       }
       minDistance={inInterior ? 0.8 : 1.5}
       maxDistance={2400}

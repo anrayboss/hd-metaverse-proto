@@ -2901,3 +2901,266 @@ body,
 .iceberg-slider__track--compact {
   height: 204px;
 }
+
+
+/* ============================================================================
+   01 市面人類圖 & 02 Zen HD 專屬 2D 平面視圖（桌機／手機自適應）
+   ============================================================================ */
+
+.iceberg-2d-stage {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 68px 20px 32px;
+  background: #f4f7fb;
+  color: #0f172a;
+}
+
+[data-theme='dark'] .iceberg-2d-stage {
+  background: #05070e;
+  color: #f1f5f9;
+}
+
+/* 02 Zen HD 2D 版面 */
+.zen-2d-layout {
+  width: min(100%, 960px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 32px;
+}
+
+.zen-2d-graph-wrap {
+  width: min(440px, 68vw);
+  max-height: 78vh;
+  aspect-ratio: 3 / 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.zen-2d-graph {
+  width: 100%;
+  height: 100%;
+}
+
+.zen-2d-side {
+  min-width: 148px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.zen-2d-side__label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #64748b;
+  letter-spacing: 0.08em;
+}
+
+[data-theme='dark'] .zen-2d-side__label {
+  color: #94a3b8;
+}
+
+.zen-2d-side__val {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+/* 01 市面人類圖 2D 版面（桌機左右／手機上下） */
+.market-2d-layout {
+  width: min(100%, 1180px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+}
+
+.market-2d-chart-pane {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+}
+
+.market-2d-graph-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.market-2d-col {
+  width: 96px;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  background: rgba(255, 255, 255, 0.96);
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+[data-theme='dark'] .market-2d-col {
+  background: rgba(15, 23, 42, 0.9);
+  border-color: #334155;
+}
+
+.market-2d-col__head {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 5px 4px;
+}
+
+.market-2d-col--design .market-2d-col__head {
+  background: linear-gradient(180deg, #fee2e2, #fecaca);
+  color: #b91c1c;
+}
+
+.market-2d-col--personality .market-2d-col__head {
+  background: linear-gradient(180deg, #e2e8f0, #cbd5e1);
+  color: #0f172a;
+}
+
+.market-2d-col__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 8px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.market-2d-col--design .market-2d-col__val,
+.market-2d-col--design .market-2d-col__fix {
+  color: #dc2626;
+  font-weight: 700;
+}
+
+.market-2d-col--personality .market-2d-col__val,
+.market-2d-col--personality .market-2d-col__fix {
+  font-weight: 700;
+}
+
+.market-2d-col__sym {
+  color: #c27824;
+  font-size: 14px;
+}
+
+.market-2d-col__fix {
+  width: 12px;
+  font-size: 10px;
+  text-align: center;
+}
+
+.market-2d-svg-wrap {
+  width: min(360px, 52vw);
+  max-height: 70vh;
+  aspect-ratio: 3 / 4;
+}
+
+.market-2d-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.market-2d-caption {
+  font-size: 16px;
+  font-weight: 700;
+  opacity: 0.88;
+}
+
+.market-2d-table-pane {
+  width: min(100%, 480px);
+  flex: 1 1 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.market-2d-table-title {
+  margin: 0;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.market-2d-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #ffffff;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+[data-theme='dark'] .market-2d-table {
+  background: #0f172a;
+  border-color: #334155;
+}
+
+.market-2d-table th,
+.market-2d-table td {
+  border: 1px solid #e2e8f0;
+  text-align: center;
+  padding: 13px 10px;
+}
+
+[data-theme='dark'] .market-2d-table th,
+[data-theme='dark'] .market-2d-table td {
+  border-color: #334155;
+}
+
+.market-2d-table__head-row th {
+  background: #f1f5f9;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+[data-theme='dark'] .market-2d-table__head-row th {
+  background: #1e293b;
+}
+
+.market-2d-table__val-row td {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+/* 10 層冰山滾軸高度略增以容納 01–10 */
+.iceberg-slider__track--compact {
+  height: 256px;
+}
+
+@media (max-width: 900px) {
+  .iceberg-2d-stage {
+    align-items: flex-start;
+  }
+
+  .market-2d-layout {
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .zen-2d-layout {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .market-2d-col {
+    width: 82px;
+  }
+
+  .market-2d-col__row {
+    font-size: 11px;
+    padding: 2px 5px;
+  }
+}

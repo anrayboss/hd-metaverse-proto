@@ -8,26 +8,30 @@ export type DisplayMode = 'bodygraph-2d' | 'mandala-2d' | 'universe-3d';
 export type VariableDetailLevel = 0 | 1 | 2 | 3;
 
 /**
- * 人類設計冰山層級（00 預留給 to B 圖表工具；01 市面人類圖 → 08 終極曼陀羅）
+ * 人類設計冰山層級（00 預留給 to B 圖表工具；01–02 為 2D 人體圖；03–10 為 3D 人體圖＋8 層獨立可排曼陀羅）
  */
-export type IcebergLevel = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export type IcebergLevel = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
-/** 可拖曳改變內外順序之曼陀羅層次識別碼（對應 03～08 層） */
+/** 可拖曳改變內外順序之 8 個獨立曼陀羅層次識別碼（對應 03～10 層） */
 export type MandalaLayerKey =
-  | 'baseMandala' // 03 基礎曼陀羅（星座、數字、卦象）
-  | 'quadrant'    // 04 二爻(四象)
-  | 'trigram'     // 05 三爻(八卦)
-  | 'godhead'     // 06 四爻(神格)
-  | 'dnaBase'     // 07 鹼基
-  | 'codon';      // 08 終極曼陀羅（密碼子）
+  | 'hexAndGate'  // 03 卦象與閘門
+  | 'zodiac'      // 04 星座
+  | 'quadrant'    // 05 二爻(四象)
+  | 'trigram'     // 06 三爻(八卦)
+  | 'godhead'     // 07 四爻(神格)
+  | 'dnaBase'     // 08 鹼基
+  | 'codon'       // 09 密碼子
+  | 'centerBlock'; // 10 九中心（立體中心環）
 
 export const DEFAULT_MANDALA_LAYER_ORDER: MandalaLayerKey[] = [
-  'baseMandala',
+  'hexAndGate',
+  'zodiac',
   'quadrant',
   'trigram',
   'godhead',
   'dnaBase',
   'codon',
+  'centerBlock',
 ];
 
 export interface MandalaLayerMeta {
@@ -37,12 +41,14 @@ export interface MandalaLayerMeta {
 }
 
 export const MANDALA_LAYER_META: Record<MandalaLayerKey, MandalaLayerMeta> = {
-  baseMandala: { key: 'baseMandala', label: '基礎曼陀羅', shortLabel: '基礎曼陀羅' },
+  hexAndGate: { key: 'hexAndGate', label: '卦象與閘門', shortLabel: '卦象與閘門' },
+  zodiac: { key: 'zodiac', label: '星座', shortLabel: '星座' },
   quadrant: { key: 'quadrant', label: '二爻(四象)', shortLabel: '二爻・四象' },
   trigram: { key: 'trigram', label: '三爻(八卦)', shortLabel: '三爻・八卦' },
   godhead: { key: 'godhead', label: '四爻', shortLabel: '四爻・神格' },
   dnaBase: { key: 'dnaBase', label: '鹼基', shortLabel: '鹼基' },
-  codon: { key: 'codon', label: '終極曼陀羅', shortLabel: '終極曼陀羅' },
+  codon: { key: 'codon', label: '密碼子', shortLabel: '密碼子' },
+  centerBlock: { key: 'centerBlock', label: '九中心', shortLabel: '九中心' },
 };
 
 export interface IcebergStepItem {
@@ -53,7 +59,7 @@ export interface IcebergStepItem {
   layerKey?: MandalaLayerKey;
 }
 
-/** 依目前 mandalaLayerOrder 動態產出 01→08 冰山刻度清單 */
+/** 依目前 mandalaLayerOrder 動態產出 01→10 冰山刻度清單 */
 export function buildIcebergStepList(order: MandalaLayerKey[]): IcebergStepItem[] {
   const list: IcebergStepItem[] = [
     { level: 1, code: '01', label: '市面人類圖', shortLabel: '市面人類圖' },
@@ -64,7 +70,7 @@ export function buildIcebergStepList(order: MandalaLayerKey[]): IcebergStepItem[
     const meta = MANDALA_LAYER_META[key];
     list.push({
       level: lv,
-      code: `0${lv}`,
+      code: lv < 10 ? `0${lv}` : String(lv),
       label: meta.label,
       shortLabel: meta.shortLabel,
       layerKey: key,
@@ -74,7 +80,7 @@ export function buildIcebergStepList(order: MandalaLayerKey[]): IcebergStepItem[
 }
 
 const DISPLAY_MODE_ORDER: DisplayMode[] = ['bodygraph-2d', 'mandala-2d', 'universe-3d'];
-const ICEBERG_STORAGE_KEY = 'hd_iceberg_ui_state_v2';
+const ICEBERG_STORAGE_KEY = 'hd_iceberg_ui_state_v3';
 
 export const DEFAULT_PLANET_TOGGLES: PlanetToggles = {
   nodes: true,
@@ -85,7 +91,6 @@ export const DEFAULT_PLANET_TOGGLES: PlanetToggles = {
 
 interface PersistedUiState {
   icebergLevel?: IcebergLevel;
-  showCenterMarkerRing?: boolean;
   mandalaLayerOrder?: MandalaLayerKey[];
 }
 
@@ -132,15 +137,13 @@ export interface ViewState {
   viewMode: ViewMode;
   variableDetailLevel: VariableDetailLevel;
   planetToggles: PlanetToggles;
-  /** 人類設計冰山層級（01 市面人類圖 → 08 終極曼陀羅） */
+  /** 人類設計冰山層級（01–02 為 2D 人體圖，03–10 為 3D 人體圖＋曼陀羅） */
   icebergLevel: IcebergLevel;
-  /** 03～08 曼陀羅層次的由內向外排序（可透過漢堡拖曳即時調整） */
+  /** 03～10 獨立曼陀羅層次的由內向外排序（可透過 ☰ 漢堡拖曳即時調整） */
   mandalaLayerOrder: MandalaLayerKey[];
-  /** 外環 64 顆立體中心模型獨立開關（預設關閉，壓低 Draw Call） */
-  showCenterMarkerRing: boolean;
   /** 左上角互斥展開選單（齒輪 studio 與眼睛 eye 互斥） */
   activeTopLeftMenu: TopLeftMenu;
-  /** 右上人形 RPG 面板 */
+  /** 右上人形玩家面板 */
   showChartDrawer: boolean;
   showPlayerSwitchModal: boolean;
   isIdleCinematic: boolean;
@@ -155,8 +158,6 @@ export interface ViewState {
   setIcebergLevel: (level: IcebergLevel) => void;
   stepIcebergLevel: (delta: -1 | 1) => void;
   reorderMandalaLayers: (fromIndex: number, toIndex: number) => void;
-  setShowCenterMarkerRing: (show: boolean) => void;
-  toggleCenterMarkerRing: () => void;
   toggleTopLeftMenu: (menu: 'eye' | 'studio') => void;
   closeTopLeftMenus: () => void;
   setShowChartDrawer: (open: boolean) => void;
@@ -174,11 +175,10 @@ export const useViewStore = create<ViewState>((set, get) => ({
   icebergLevel:
     typeof persistedUi.icebergLevel === 'number' &&
     persistedUi.icebergLevel >= 1 &&
-    persistedUi.icebergLevel <= 8
+    persistedUi.icebergLevel <= 10
       ? persistedUi.icebergLevel
-      : 8,
+      : 9,
   mandalaLayerOrder: sanitizeOrder(persistedUi.mandalaLayerOrder),
-  showCenterMarkerRing: Boolean(persistedUi.showCenterMarkerRing ?? false),
   activeTopLeftMenu: null,
   showChartDrawer: false,
   showPlayerSwitchModal: false,
@@ -230,7 +230,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
 
   stepIcebergLevel: (delta) => {
     const cur = get().icebergLevel;
-    const next = Math.max(1, Math.min(8, cur + delta)) as IcebergLevel;
+    const next = Math.max(1, Math.min(10, cur + delta)) as IcebergLevel;
     if (next !== cur) {
       get().setIcebergLevel(next);
     }
@@ -251,17 +251,6 @@ export const useViewStore = create<ViewState>((set, get) => ({
     cur.splice(toIndex, 0, moved);
     savePersistedUiState({ mandalaLayerOrder: cur });
     set({ mandalaLayerOrder: cur });
-  },
-
-  setShowCenterMarkerRing: (showCenterMarkerRing) => {
-    savePersistedUiState({ showCenterMarkerRing });
-    set({ showCenterMarkerRing });
-  },
-
-  toggleCenterMarkerRing: () => {
-    const next = !get().showCenterMarkerRing;
-    savePersistedUiState({ showCenterMarkerRing: next });
-    set({ showCenterMarkerRing: next });
   },
 
   toggleTopLeftMenu: (menu) =>

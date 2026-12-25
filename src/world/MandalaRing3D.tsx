@@ -28,7 +28,6 @@ import {
   BatchedGateNumbers3D,
   BatchedHexagrams3D,
 } from './MandalaBatchedLayers';
-import { MarketFloorLayout3D } from './MarketFloorLayout3D';
 
 type PlanetKey = CelestialBodyKey;
 
@@ -880,8 +879,7 @@ interface DynamicRingLayout {
  */
 function computeDynamicRingLayout(
   icebergLevel: number,
-  layerOrder: MandalaLayerKey[],
-  showCenterMarkerRing: boolean
+  layerOrder: MandalaLayerKey[]
 ): DynamicRingLayout {
   const lineBlockBands: Array<[number, number]> = [[32.5, 34.5]];
   const bands64: Array<[number, number]> = [[RING_RADII.atriumMax, 34.5]];
@@ -923,26 +921,32 @@ function computeDynamicRingLayout(
   const activeKeys = layerOrder.slice(0, activeCount);
 
   for (const key of activeKeys) {
-    if (key === 'baseMandala') {
-      // 03 基礎曼陀羅：由內到外依序為 星座 → 數字 → 卦象
-      layout.zodiac = allocBand(7.0, false, true);
+    if (key === 'hexAndGate') {
+      // 03 卦象與閘門：數字環＋卦象環
       layout.gateNumber = allocBand(4.4, true, false);
       layout.hexagram = allocBand(7.0, true, true);
+    } else if (key === 'zodiac') {
+      // 04 星座
+      layout.zodiac = allocBand(7.0, false, true);
     } else if (key === 'quadrant') {
+      // 05 二爻(四象)
       layout.quadrant = allocBand(7.0, false, true);
     } else if (key === 'trigram') {
+      // 06 三爻(八卦)
       layout.trigram = allocBand(7.0, false, true);
     } else if (key === 'godhead') {
+      // 07 四爻(神格)
       layout.godhead = allocBand(7.0, false, true);
     } else if (key === 'dnaBase') {
+      // 08 鹼基
       layout.dnaBase = allocBand(6.8, true, false);
     } else if (key === 'codon') {
+      // 09 密碼子
       layout.codon = allocBand(4.2, true, false);
+    } else if (key === 'centerBlock') {
+      // 10 九中心（立體中心環）
+      layout.centerBlock = allocBand(7.0, true, false);
     }
-  }
-
-  if (activeCount > 0 && showCenterMarkerRing) {
-    layout.centerBlock = allocBand(7.0, true, false);
   }
 
   layout.outerContentRadius = r;
@@ -952,7 +956,7 @@ function computeDynamicRingLayout(
 
 /**
  * 大阪世博「大屋根」扁平厚圓環（動態由內向外排列）
- * - 依「人類設計冰山」層級 01→08、可拖曳層次排序與立體中心環開關即時重算半徑
+ * - 依「人類設計冰山」層級 03→10（8 層獨立可拖曳排序）即時重算半徑
  * - 結合 MandalaBatchedLayers 合併幾何／InstancedMesh 將 Draw Calls 壓低至 < 100
  */
 export function MandalaRing3D() {
@@ -962,17 +966,16 @@ export function MandalaRing3D() {
   const theme = useWorldStore((s) => s.theme);
   const icebergLevel = useViewStore((s) => s.icebergLevel);
   const mandalaLayerOrder = useViewStore((s) => s.mandalaLayerOrder);
-  const showCenterMarkerRing = useViewStore((s) => s.showCenterMarkerRing);
   const { derived } = useDisplayDerived();
   const config = useSceneConfigStore((s) => s.config);
   const isLight = theme === 'light';
 
-  const showZenLabels = icebergLevel >= 2;
+  const showZenLabels = icebergLevel >= 3;
   const showBaseMandala = icebergLevel >= 3;
 
   const ringLayout = useMemo(
-    () => computeDynamicRingLayout(icebergLevel, mandalaLayerOrder, showCenterMarkerRing),
-    [icebergLevel, mandalaLayerOrder, showCenterMarkerRing]
+    () => computeDynamicRingLayout(icebergLevel, mandalaLayerOrder),
+    [icebergLevel, mandalaLayerOrder]
   );
 
   const centerMap = useMemo(() => Object.fromEntries(CENTERS.map((c) => [c.id, c])), []);
@@ -1462,10 +1465,7 @@ export function MandalaRing3D() {
 
   return (
     <group>
-      {/* 01 市面人類圖：桌機／手機自適應水平地板星體與主屬性表格（無四箭頭） */}
-      <MarketFloorLayout3D />
-
-      {/* 02 Zen HD 兩側平面純文字（左側 Gate 16 管線外：能量區塊；右側 Gate 35 管線外：模式） */}
+      {/* Zen HD 兩側平面純文字（左側 Gate 16 管線外：能量區塊；右側 Gate 35 管線外：模式） */}
       {showZenLabels && (
         <group name="ZenHdSideLabels3D">
           <ZenHdFlatCard
