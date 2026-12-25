@@ -2061,7 +2061,7 @@ body,
   left: 50%;
   transform: translateX(-50%);
   z-index: 9500;
-  width: 296px;
+  width: 318px;
   min-height: 196px;
   display: flex;
   flex-direction: column;
@@ -2080,7 +2080,15 @@ body,
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
   pointer-events: auto;
   user-select: none;
+  cursor: grab;
   max-width: calc(100vw - 24px);
+}
+
+.dev-perf-hud--collapsed {
+  width: auto;
+  min-height: 0;
+  padding: 6px 10px;
+  border-radius: 999px;
 }
 
 .dev-perf-hud__header {
@@ -2096,9 +2104,17 @@ body,
   border: 1px solid rgba(245, 158, 11, 0.45);
   border-radius: 999px;
   padding: 2px 8px;
+  font-family: inherit;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.dev-perf-hud__badge:hover {
+  background: rgba(245, 158, 11, 0.34);
+  border-color: rgba(251, 191, 36, 0.8);
 }
 
 .dev-perf-hud__metrics {
@@ -2172,6 +2188,14 @@ body,
 .dev-perf-hud__row-vals b {
   color: #f8fafc;
   font-weight: 700;
+}
+
+.dev-perf-hud__angle {
+  color: #7dd3fc;
+}
+
+.dev-perf-hud__angle b {
+  color: #bae6fd;
 }
 
 .dev-perf-hud__muted {

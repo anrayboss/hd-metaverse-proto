@@ -24,6 +24,8 @@ export interface DevPerfSnapshot {
   camX: number;
   camY: number;
   camZ: number;
+  /** 鏡頭視線與水平面（XZ 平面）夾角（度）：0° 平視、-90° 正上方俯瞰、+90° 仰望 */
+  camPitchDeg: number;
   posX: number;
   posY: number;
   posZ: number;
@@ -47,6 +49,7 @@ export const devPerfMetrics: DevPerfSnapshot = {
   camX: 0,
   camY: 0,
   camZ: 0,
+  camPitchDeg: 0,
   posX: 0,
   posY: 0,
   posZ: 0,

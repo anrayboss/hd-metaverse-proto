@@ -15,7 +15,6 @@ import {
 } from '../utils/appMode';
 
 const HUD_POS_STORAGE_KEY = 'hd_dev_perf_hud_pos_v1';
-const LONG_PRESS_MS = 280;
 
 function loadSavedHudPos(): PanelPos | null {
   try {
@@ -70,9 +69,9 @@ const R3F_LEGEND_ITEMS: Array<{ label: string; tip: string }> = [
 /**
  * 開發者常駐效能與定位監控方框（寬:高 ≈ 4:3，僅於開發者 server 顯示）
  * - 第一列：FPS / DC / Tris / FoV（含縮放%）
- * - 第二列：Cam 鏡頭世界座標 (X / Y / Z)
+ * - 第二列：Cam 鏡頭世界座標 (X / Y / Z) 與水平面夾角 (∠°)
  * - 第三列：Pos 金探子世界座標 (X / Y / Z)
- * - 長按 0.28s 拖曳移動並記憶於 localStorage；雙擊 DEV 標籤重設位置
+ * - 按住空白處即可直接拖曳移動並記憶於 localStorage；點左上角 DEV 按鈕摺疊收合（右鍵重設位置）
  * - 開啟 r3f-perf 時同步附掛可拖曳標頭列與白話數值圖例
  */
 export function DevPerfHud() {
@@ -81,13 +80,14 @@ export function DevPerfHud() {
   const [r3fPerfOn, setR3fPerfOn] = useState(getR3fPerfEnabled);
   const [pos, setPos] = useState<PanelPos | null>(() => (IS_DEV_SERVER ? loadSavedHudPos() : null));
   const [r3fPos, setR3fPosState] = useState<PanelPos>(getR3fPerfPos);
+  const [isCollapsed, setIsCollapsed] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isDraggingR3f, setIsDraggingR3f] = useState(false);
 
   const hudRef = useRef<HTMLDivElement>(null);
-  const longPressTimerRef = useRef<number | null>(null);
   const dragStateRef = useRef<{
     active: boolean;
+    moved: boolean;
     pointerId: number;
     startClientX: number;
     startClientY: number;
@@ -96,6 +96,7 @@ export function DevPerfHud() {
     latestPos: PanelPos | null;
   }>({
     active: false,
+    moved: false,
     pointerId: -1,
     startClientX: 0,
     startClientY: 0,
@@ -174,22 +175,7 @@ export function DevPerfHud() {
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (longPressTimerRef.current !== null) {
-        window.clearTimeout(longPressTimerRef.current);
-      }
-    };
-  }, []);
-
-  const clearLongPressTimer = () => {
-    if (longPressTimerRef.current !== null) {
-      window.clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-  };
-
-  // --- HUD 本體長按拖曳 ---
+  // --- HUD 本體按住空白處即時拖曳 ---
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     if ((e.target as HTMLElement).closest('button')) return;
@@ -202,7 +188,8 @@ export function DevPerfHud() {
     const startY = e.clientY;
 
     dragStateRef.current = {
-      active: false,
+      active: true,
+      moved: false,
       pointerId,
       startClientX: startX,
       startClientY: startY,
@@ -211,26 +198,20 @@ export function DevPerfHud() {
       latestPos: { x: rect.left, y: rect.top },
     };
 
-    clearLongPressTimer();
-    longPressTimerRef.current = window.setTimeout(() => {
-      dragStateRef.current.active = true;
-      setIsDragging(true);
-      try {
-        el.setPointerCapture(pointerId);
-      } catch {
-        // ignore
-      }
-    }, LONG_PRESS_MS);
+    setIsDragging(true);
+    try {
+      el.setPointerCapture(pointerId);
+    } catch {
+      // ignore
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const st = dragStateRef.current;
-    if (st.pointerId !== e.pointerId) return;
+    if (!st.active || st.pointerId !== e.pointerId) return;
 
-    if (!st.active) {
-      const moved = Math.hypot(e.clientX - st.startClientX, e.clientY - st.startClientY);
-      if (moved > 8) clearLongPressTimer();
-      return;
+    if (!st.moved && Math.hypot(e.clientX - st.startClientX, e.clientY - st.startClientY) > 2) {
+      st.moved = true;
     }
 
     const el = hudRef.current;
@@ -242,11 +223,10 @@ export function DevPerfHud() {
   };
 
   const finishDrag = (e: React.PointerEvent<HTMLDivElement>) => {
-    clearLongPressTimer();
     const st = dragStateRef.current;
     if (st.pointerId !== e.pointerId) return;
     if (st.active) {
-      if (st.latestPos) saveHudPos(st.latestPos);
+      if (st.moved && st.latestPos) saveHudPos(st.latestPos);
       try {
         hudRef.current?.releasePointerCapture(e.pointerId);
       } catch {
@@ -255,6 +235,7 @@ export function DevPerfHud() {
       setIsDragging(false);
     }
     st.active = false;
+    st.moved = false;
     st.pointerId = -1;
   };
 
@@ -317,9 +298,9 @@ export function DevPerfHud() {
     <>
       <div
         ref={hudRef}
-        className={`dev-perf-hud ${isDragging ? 'dev-perf-hud--dragging' : ''} ${
-          tooltipBelow ? 'dev-perf-hud--top' : ''
-        }`}
+        className={`dev-perf-hud ${isCollapsed ? 'dev-perf-hud--collapsed' : ''} ${
+          isDragging ? 'dev-perf-hud--dragging' : ''
+        } ${tooltipBelow ? 'dev-perf-hud--top' : ''}`}
         style={
           pos
             ? { left: `${pos.x}px`, top: `${pos.y}px`, bottom: 'auto', transform: 'none' }
@@ -332,15 +313,20 @@ export function DevPerfHud() {
         onPointerUp={finishDrag}
         onPointerCancel={finishDrag}
       >
-        {/* 頂部標頭：DEV 狀態與 r3f-perf 切換 */}
+        {/* 頂部標頭：DEV 狀態摺疊按鈕與 r3f-perf 切換 */}
         <div className="dev-perf-hud__header">
-          <span
+          <button
+            type="button"
             className="dev-perf-hud__badge dev-perf-hud__tip"
-            data-tip="開發者 Server（:5178）｜長按方框 0.3 秒可拖曳移動並記憶位置；雙擊此標籤重設回底部置中"
-            onDoubleClick={handleResetPos}
+            data-tip="點擊摺疊／展開開發者面板；按住面板空白處即可拖曳移動；右鍵重設回底部置中"
+            onClick={() => setIsCollapsed((v) => !v)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              handleResetPos();
+            }}
           >
-            DEV · {is3D ? '3D' : snap.modeLabel}
-          </span>
+            DEV · {is3D ? '3D' : snap.modeLabel} {isCollapsed ? '▸' : '▾'}
+          </button>
           {is3D && (
             <button
               type="button"
@@ -353,81 +339,86 @@ export function DevPerfHud() {
           )}
         </div>
 
-        {/* 第一列：FPS / DC / Tris / FoV 四格數值 */}
-        <div className="dev-perf-hud__metrics">
-          <div
-            className={`dev-perf-hud__cell dev-perf-hud__item--${fpsTone} dev-perf-hud__tip`}
-            data-tip="FPS（Frames Per Second，每秒影格數）：畫面流暢度。綠 ≥50 順暢、黃 30–49 微卡、紅 <30 明顯卡頓"
-          >
-            <span className="dev-perf-hud__label">FPS</span>
-            <b className="dev-perf-hud__val">{snap.fps}</b>
-          </div>
+        {!isCollapsed && (
+          <>
+            {/* 第一列：FPS / DC / Tris / FoV 四格數值 */}
+            <div className="dev-perf-hud__metrics">
+              <div
+                className={`dev-perf-hud__cell dev-perf-hud__item--${fpsTone} dev-perf-hud__tip`}
+                data-tip="FPS（Frames Per Second，每秒影格數）：畫面流暢度。綠 ≥50 順暢、黃 30–49 微卡、紅 <30 明顯卡頓"
+              >
+                <span className="dev-perf-hud__label">FPS</span>
+                <b className="dev-perf-hud__val">{snap.fps}</b>
+              </div>
 
-          <div
-            className={`dev-perf-hud__cell dev-perf-hud__item--${is3D ? dcTone : 'ok'} dev-perf-hud__tip`}
-            data-tip="DC（Draw Calls，繪製呼叫次數）：CPU 每幀送給 GPU 的繪圖指令數，越低越順。綠 ≤120 優秀、黃 121–400 偏高、紅 >400 過載"
-          >
-            <span className="dev-perf-hud__label">DC</span>
-            <b className="dev-perf-hud__val">{is3D ? snap.drawCalls : '—'}</b>
-          </div>
+              <div
+                className={`dev-perf-hud__cell dev-perf-hud__item--${is3D ? dcTone : 'ok'} dev-perf-hud__tip`}
+                data-tip="DC（Draw Calls，繪製呼叫次數）：CPU 每幀送給 GPU 的繪圖指令數，越低越順。綠 ≤120 優秀、黃 121–400 偏高、紅 >400 過載"
+              >
+                <span className="dev-perf-hud__label">DC</span>
+                <b className="dev-perf-hud__val">{is3D ? snap.drawCalls : '—'}</b>
+              </div>
 
-          <div
-            className="dev-perf-hud__cell dev-perf-hud__tip"
-            data-tip="Tris（Triangles，三角面數）：GPU 每幀正在繪製的 3D 三角形總數，越高越吃顯卡算力"
-          >
-            <span className="dev-perf-hud__label">Tris</span>
-            <b className="dev-perf-hud__val">{is3D ? formatTriangles(snap.triangles) : '—'}</b>
-          </div>
+              <div
+                className="dev-perf-hud__cell dev-perf-hud__tip"
+                data-tip="Tris（Triangles，三角面數）：GPU 每幀正在繪製的 3D 三角形總數，越高越吃顯卡算力"
+              >
+                <span className="dev-perf-hud__label">Tris</span>
+                <b className="dev-perf-hud__val">{is3D ? formatTriangles(snap.triangles) : '—'}</b>
+              </div>
 
-          <div
-            className="dev-perf-hud__cell dev-perf-hud__tip"
-            data-tip="FoV（Field of View，視野角度）與相對鳥瞰基準縮放%：角度越小越像望遠鏡拉近、越大越廣角"
-          >
-            <span className="dev-perf-hud__label">FoV</span>
-            <b className="dev-perf-hud__val">
-              {is3D ? `${snap.fov.toFixed(0)}°` : '—'}
-              {is3D && <small className="dev-perf-hud__sub">{snap.zoomPct}%</small>}
-            </b>
-          </div>
-        </div>
+              <div
+                className="dev-perf-hud__cell dev-perf-hud__tip"
+                data-tip="FoV（Field of View，視野角度）與相對鳥瞰基準縮放%：角度越小越像望遠鏡拉近、越大越廣角"
+              >
+                <span className="dev-perf-hud__label">FoV</span>
+                <b className="dev-perf-hud__val">
+                  {is3D ? `${snap.fov.toFixed(0)}°` : '—'}
+                  {is3D && <small className="dev-perf-hud__sub">{snap.zoomPct}%</small>}
+                </b>
+              </div>
+            </div>
 
-        {/* 第二列：Cam 鏡頭座標 */}
-        <div
-          className="dev-perf-hud__row dev-perf-hud__tip"
-          data-tip="Cam（Camera Position，鏡頭世界座標，單位：公尺）：X=左右、Y=高度、Z=前後"
-        >
-          <span className="dev-perf-hud__row-tag">Cam</span>
-          <span className="dev-perf-hud__row-vals">
-            {is3D ? (
-              <>
-                <span>X <b>{snap.camX.toFixed(1)}</b></span>
-                <span>Y <b>{snap.camY.toFixed(1)}</b></span>
-                <span>Z <b>{snap.camZ.toFixed(1)}</b></span>
-              </>
-            ) : (
-              <span className="dev-perf-hud__muted">2D 視角無 3D 鏡頭</span>
-            )}
-          </span>
-        </div>
+            {/* 第二列：Cam 鏡頭座標與水平面夾角 */}
+            <div
+              className="dev-perf-hud__row dev-perf-hud__tip"
+              data-tip="Cam（鏡頭世界座標，單位：公尺）與 ∠（鏡頭視線與水平面 XZ 夾角：0° 平視、-90° 正上方垂直俯瞰、+90° 仰望）"
+            >
+              <span className="dev-perf-hud__row-tag">Cam</span>
+              <span className="dev-perf-hud__row-vals">
+                {is3D ? (
+                  <>
+                    <span>X <b>{snap.camX.toFixed(1)}</b></span>
+                    <span>Y <b>{snap.camY.toFixed(1)}</b></span>
+                    <span>Z <b>{snap.camZ.toFixed(1)}</b></span>
+                    <span className="dev-perf-hud__angle">∠ <b>{snap.camPitchDeg.toFixed(1)}°</b></span>
+                  </>
+                ) : (
+                  <span className="dev-perf-hud__muted">2D 視角無 3D 鏡頭</span>
+                )}
+              </span>
+            </div>
 
-        {/* 第三列：Pos 金探子座標 */}
-        <div
-          className="dev-perf-hud__row dev-perf-hud__tip"
-          data-tip="Pos（Player Avatar Position，金探子世界座標，單位：公尺）：X=左右、Y=高度、Z=前後"
-        >
-          <span className="dev-perf-hud__row-tag">Pos</span>
-          <span className="dev-perf-hud__row-vals">
-            {is3D ? (
-              <>
-                <span>X <b>{snap.posX.toFixed(1)}</b></span>
-                <span>Y <b>{snap.posY.toFixed(1)}</b></span>
-                <span>Z <b>{snap.posZ.toFixed(1)}</b></span>
-              </>
-            ) : (
-              <span className="dev-perf-hud__muted">2D 視角無 3D 角色</span>
-            )}
-          </span>
-        </div>
+            {/* 第三列：Pos 金探子座標 */}
+            <div
+              className="dev-perf-hud__row dev-perf-hud__tip"
+              data-tip="Pos（Player Avatar Position，金探子世界座標，單位：公尺）：X=左右、Y=高度、Z=前後"
+            >
+              <span className="dev-perf-hud__row-tag">Pos</span>
+              <span className="dev-perf-hud__row-vals">
+                {is3D ? (
+                  <>
+                    <span>X <b>{snap.posX.toFixed(1)}</b></span>
+                    <span>Y <b>{snap.posY.toFixed(1)}</b></span>
+                    <span>Z <b>{snap.posZ.toFixed(1)}</b></span>
+                  </>
+                ) : (
+                  <span className="dev-perf-hud__muted">2D 視角無 3D 角色</span>
+                )}
+              </span>
+            </div>
+          </>
+        )}
       </div>
 
       {/* r3f-perf 動態圖附掛拖曳標頭與白話數值圖例 */}

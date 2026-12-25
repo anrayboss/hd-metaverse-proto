@@ -13,6 +13,8 @@ import {
   subscribeR3fPerfPos,
 } from '../utils/appMode';
 
+const _camDir = new THREE.Vector3();
+
 const R3F_METRIC_TIPS: Record<string, string> = {
   GPU: 'GPU（顯示卡單幀渲染耗時，毫秒 ms）：越低越順，理想 < 10ms（60 FPS 預算約 16.6ms）',
   CPU: 'CPU（主執行緒單幀腳本耗時，毫秒 ms）：含 React 與物理計算，過高會導致互動卡頓',
@@ -127,6 +129,9 @@ export function DevPerfMonitor() {
     const fovFactor = fov > 0 ? 48 / fov : 1;
     const zoomPct = Math.round((baseHeight / camHeight) * fovFactor * 100);
 
+    camera.getWorldDirection(_camDir);
+    const camPitchDeg = Math.asin(Math.max(-1, Math.min(1, _camDir.y))) * (180 / Math.PI);
+
     devPerfMetrics.fps = fps;
     devPerfMetrics.drawCalls = calls;
     devPerfMetrics.triangles = tris;
@@ -135,6 +140,7 @@ export function DevPerfMonitor() {
     devPerfMetrics.camX = camera.position.x;
     devPerfMetrics.camY = camera.position.y;
     devPerfMetrics.camZ = camera.position.z;
+    devPerfMetrics.camPitchDeg = camPitchDeg;
     devPerfMetrics.posX = avatarState.position.x;
     devPerfMetrics.posY = avatarState.position.y;
     devPerfMetrics.posZ = avatarState.position.z;
