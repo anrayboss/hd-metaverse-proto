@@ -5,6 +5,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import { getGateWorldPosition, MANDALA_GATES } from '../data/mandalaData';
 import { ENABLE_INTERIOR_MODE, useWorldStore } from '../store/useWorldStore';
+import { useStageStore } from '../store/useStageStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
 import { avatarState } from './avatarState';
 import {
@@ -246,10 +247,25 @@ export function CameraRig() {
     mandalaCenterZ,
   ]);
 
-  // 掛載時立即把鏡頭與 OrbitControls target 對準曼陀羅版塊中心（避免 02 2D → 03 3D 重新掛載時 target 預設在世界原點 0,0,0 導致鏡頭被甩飛）
+  // 掛載時立即把鏡頭與 OrbitControls target 對準曼陀羅版塊中心
+  // 若是從 02 平面切換至 03 立體，則維持「正上方俯視中央人體圖」的同視角高度，不拉遠跳到整個曼陀羅
   useEffect(() => {
     const controls = controlsRef.current;
     if (!controls) return;
+    const stayBodyGraphTopDown = useStageStore.getState().consumeBodyGraphTopDown();
+    if (stayBodyGraphTopDown) {
+      camera.position.set(0, 42, mandalaCenterZ + 0.05);
+      controls.target.set(0, 0, mandalaCenterZ);
+      controls.update();
+      isBirdEyeActiveRef.current = true;
+      freeRoamGlideRef.current = false;
+      resumingFlightRef.current = false;
+      prevModeRef.current = 'free-roam';
+      if (useStageStore.getState().stage !== 'free-roam') {
+        useStageStore.setState({ stage: 'free-roam', interiorSpace: null, cameraFocusTarget: null });
+      }
+      return;
+    }
     camera.position.copy(desiredPos);
     controls.target.copy(desiredTarget);
     controls.update();

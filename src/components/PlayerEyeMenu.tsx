@@ -45,6 +45,7 @@ const QUICK_PALETTE_ITEMS: Array<{ key: keyof SceneConfig; label: string }> = [
   { key: 'colorBoth', label: '雙定義色' },
   { key: 'colorActiveGateBg', label: '定義閘門底' },
   { key: 'colorFloorLight', label: '淺色底盤' },
+  { key: 'colorIceberg', label: '冰山滾軸色' },
   { key: 'colorChannelActive', label: '定義通道' },
   { key: 'colorChannelInactive', label: '未定義通道' },
   { key: 'colorCenterHead', label: '頭頂中心' },
@@ -58,13 +59,17 @@ const QUICK_PALETTE_ITEMS: Array<{ key: keyof SceneConfig; label: string }> = [
   { key: 'colorCenterRoot', label: '根中心' },
 ];
 
-/** 內嵌於眼睛選單內的「人類設計冰山」01→08 倒三角滾軸＋☰ 漢堡拖曳排序 */
+/** 內嵌於眼睛選單內的「人類設計冰山」01→10 倒三角滾軸＋編輯排序（👁️ 顯示切換 + ☰ 漢堡拖曳） */
 function EmbeddedIcebergSlider() {
   const icebergLevel = useViewStore((s) => s.icebergLevel);
   const mandalaLayerOrder = useViewStore((s) => s.mandalaLayerOrder);
+  const hiddenMandalaLayers = useViewStore((s) => s.hiddenMandalaLayers);
   const setIcebergLevel = useViewStore((s) => s.setIcebergLevel);
   const stepIcebergLevel = useViewStore((s) => s.stepIcebergLevel);
   const reorderMandalaLayers = useViewStore((s) => s.reorderMandalaLayers);
+  const toggleMandalaLayerVisibility = useViewStore((s) => s.toggleMandalaLayerVisibility);
+  const resetIcebergDefaults = useViewStore((s) => s.resetIcebergDefaults);
+  const colorIceberg = useSceneConfigStore((s) => s.config.colorIceberg);
 
   const steps = useMemo(() => buildIcebergStepList(mandalaLayerOrder), [mandalaLayerOrder]);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -72,6 +77,7 @@ function EmbeddedIcebergSlider() {
   const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [draggingTrack, setDraggingTrack] = useState(false);
   const [draggingOrderIdx, setDraggingOrderIdx] = useState<number | null>(null);
+  const [isEditingLayers, setIsEditingLayers] = useState(false);
   const dragOrderIdxRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -201,37 +207,35 @@ function EmbeddedIcebergSlider() {
             preserveAspectRatio="none"
             aria-hidden="true"
           >
-            <defs>
-              <linearGradient id="eyeIcebergGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="rgba(186, 230, 253, 0.72)" />
-                <stop offset="22%" stopColor="rgba(56, 189, 248, 0.42)" />
-                <stop offset="100%" stopColor="rgba(15, 23, 42, 0.65)" />
-              </linearGradient>
-            </defs>
-            <polygon points="22,4 40,200 4,200" fill="url(#eyeIcebergGrad)" />
+            <polygon points="22,4 40,200 4,200" fill={colorIceberg} fillOpacity={0.78} />
           </svg>
 
           {steps.map((m, idx) => {
             const topPct = (idx / (steps.length - 1)) * 100;
+            const isActiveDot = m.level <= activeLevel;
             return (
               <span
                 key={m.code}
-                className={`iceberg-slider__dot ${m.level <= activeLevel ? 'iceberg-slider__dot--active' : ''}`}
-                style={{ top: `${topPct}%` }}
+                className={`iceberg-slider__dot ${isActiveDot ? 'iceberg-slider__dot--active' : ''}`}
+                style={{
+                  top: `${topPct}%`,
+                  ...(isActiveDot ? { backgroundColor: colorIceberg } : {}),
+                }}
               />
             );
           })}
 
           <div className="iceberg-slider__thumb-wrap" style={{ top: `${ratio * 100}%` }}>
-            <div className="iceberg-slider__thumb" />
+            <div className="iceberg-slider__thumb" style={{ borderColor: colorIceberg }} />
           </div>
         </div>
 
-        {/* 右側層級刻度文字框（無 hover 標籤，03～10 最右側附 ☰ 漢堡拖曳排序把手；01、02 不放把手） */}
+        {/* 右側層級刻度文字框（編輯模式才於 03～10 顯示 👁️ 獨立顯隱與 ☰ 漢堡拖曳把手；01、02 不顯示） */}
         <div className="eye-iceberg-ticks">
           {steps.map((m, rowIdx) => {
             const orderIdx = rowIdx >= 2 ? rowIdx - 2 : -1;
             const isDraggingThis = orderIdx >= 0 && draggingOrderIdx === orderIdx;
+            const isHidden = Boolean(m.layerKey && hiddenMandalaLayers.includes(m.layerKey));
             return (
               <div
                 key={m.layerKey ?? m.code}
@@ -240,27 +244,61 @@ function EmbeddedIcebergSlider() {
                 }}
                 className={`eye-iceberg-tick ${m.level === activeLevel ? 'eye-iceberg-tick--active' : ''} ${
                   isDraggingThis ? 'eye-iceberg-tick--dragging' : ''
-                }`}
+                } ${isHidden ? 'eye-iceberg-tick--hidden' : ''}`}
                 onClick={() => setIcebergLevel(m.level)}
               >
                 <span className="eye-iceberg-tick__code">{m.code}</span>
                 <span className="eye-iceberg-tick__label">{m.label}</span>
-                {orderIdx >= 0 && (
-                  <span
-                    className="eye-iceberg-tick__grip"
-                    onPointerDown={(e) => handleHamburgerDown(e, orderIdx)}
-                    onPointerMove={handleHamburgerMove}
-                    onPointerUp={handleHamburgerUp}
-                    onPointerCancel={handleHamburgerUp}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    ☰
+                {isEditingLayers && orderIdx >= 0 && m.layerKey && (
+                  <span className="eye-iceberg-tick__tools">
+                    <button
+                      type="button"
+                      className={`eye-iceberg-tick__eye ${isHidden ? 'eye-iceberg-tick__eye--off' : ''}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMandalaLayerVisibility(m.layerKey!);
+                      }}
+                      aria-label={isHidden ? `顯示${m.label}` : `隱藏${m.label}`}
+                    >
+                      {isHidden ? '🙈' : '👁️'}
+                    </button>
+                    <span
+                      className="eye-iceberg-tick__grip"
+                      onPointerDown={(e) => handleHamburgerDown(e, orderIdx)}
+                      onPointerMove={handleHamburgerMove}
+                      onPointerUp={handleHamburgerUp}
+                      onPointerCancel={handleHamburgerUp}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      ☰
+                    </span>
                   </span>
                 )}
               </div>
             );
           })}
         </div>
+      </div>
+
+      {/* 冰山底部操作列：恢復預設 ／ 編輯排序（ZygoteBody 風格） */}
+      <div className="eye-iceberg-actions">
+        <button
+          type="button"
+          className="eye-iceberg-action-btn"
+          onClick={() => {
+            resetIcebergDefaults();
+            setIsEditingLayers(false);
+          }}
+        >
+          ↩️ 恢復預設
+        </button>
+        <button
+          type="button"
+          className={`eye-iceberg-action-btn ${isEditingLayers ? 'eye-iceberg-action-btn--active' : ''}`}
+          onClick={() => setIsEditingLayers((v) => !v)}
+        >
+          {isEditingLayers ? '✓ 完成編輯' : '✏️ 編輯排序'}
+        </button>
       </div>
     </div>
   );

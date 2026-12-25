@@ -94,6 +94,8 @@ export interface StageState {
   playerLocation: PlayerLocation;
   /** 鏡頭目前所在的開放世界／室內版塊（由 DevPerfMonitor／鏡頭位置即時同步） */
   activeCameraZoneId: ZoneId;
+  /** 02 2D → 03 3D 切換時，讓 3D 鏡頭維持與 2D 相同的俯視中央人體圖距離，不拉遠至整個曼陀羅 */
+  pendingBodyGraphTopDown: boolean;
   selected: SelectedEntity;
   interiorSpace: InteriorSpace;
   avatarConfig: AvatarConfig;
@@ -104,7 +106,8 @@ export interface StageState {
   corridorDirection: CorridorDirection;
   setPlayerLocation: (loc: PlayerLocation) => void;
   setActiveCameraZoneId: (zoneId: ZoneId) => void;
-  focusZone: (zoneId: OutdoorZoneId) => void;
+  focusZone: (zoneId: OutdoorZoneId, bodyGraphTopDown?: boolean) => void;
+  consumeBodyGraphTopDown: () => boolean;
   setStage: (
     stage: JourneyStage,
     sunGates?: { redSunGate: GateInfo; blackSunGate: GateInfo }
@@ -155,6 +158,7 @@ export const useStageStore = create<StageState>((set, get) => ({
   stage: 'intro',
   playerLocation: { zoneId: 'mandala', localPos: [0, 14, 0] },
   activeCameraZoneId: 'mandala',
+  pendingBodyGraphTopDown: false,
   selected: null,
   interiorSpace: null,
   avatarConfig: {
@@ -174,12 +178,19 @@ export const useStageStore = create<StageState>((set, get) => ({
   setActiveCameraZoneId: (activeCameraZoneId) =>
     set((s) => (s.activeCameraZoneId === activeCameraZoneId ? s : { activeCameraZoneId })),
 
-  focusZone: (zoneId) =>
+  focusZone: (zoneId, bodyGraphTopDown = false) =>
     set({
       playerLocation: { zoneId, localPos: [0, 14, 0] },
       activeCameraZoneId: zoneId,
+      pendingBodyGraphTopDown: bodyGraphTopDown,
       interiorSpace: null,
     }),
+
+  consumeBodyGraphTopDown: () => {
+    const val = get().pendingBodyGraphTopDown;
+    if (val) set({ pendingBodyGraphTopDown: false });
+    return val;
+  },
 
   setStage: (stage, sunGates) => {
     if (stage === 'corridor' && sunGates) {

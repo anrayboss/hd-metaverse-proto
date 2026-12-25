@@ -8,6 +8,7 @@ import {
   CenterInfo,
   GATE_BY_NUMBER,
   MANDALA_GATES,
+  QuadrantId,
   RING_RADII,
 } from '../data/mandalaData';
 import { useWorldStore } from '../store/useWorldStore';
@@ -879,7 +880,8 @@ interface DynamicRingLayout {
  */
 function computeDynamicRingLayout(
   icebergLevel: number,
-  layerOrder: MandalaLayerKey[]
+  layerOrder: MandalaLayerKey[],
+  hiddenLayers: MandalaLayerKey[]
 ): DynamicRingLayout {
   const lineBlockBands: Array<[number, number]> = [[32.5, 34.5]];
   const bands64: Array<[number, number]> = [[RING_RADII.atriumMax, 34.5]];
@@ -898,53 +900,62 @@ function computeDynamicRingLayout(
   };
 
   let r = 34.5;
+  let prevEndedWithLineBand = true;
+
+  const insertLineBand = () => {
+    lineBlockBands.push([r, r + 2.0]);
+    ringCircles.push({ r: r + 2.0, w: 2.0 });
+    r += 2.0;
+    prevEndedWithLineBand = true;
+  };
+
   const allocBand = (
     width: number,
     is64Split: boolean,
-    addLineBandAfter: boolean
+    addLineBandAfter: boolean,
+    requireLineBandBefore = false
   ): RingBandSlot => {
+    if (requireLineBandBefore && !prevEndedWithLineBand) {
+      insertLineBand();
+    }
     const rIn = r;
     const rOut = r + width;
     const rMid = (rIn + rOut) * 0.5;
     if (is64Split) bands64.push([rIn, rOut]);
     ringCircles.push({ r: rOut, w: 2.0 });
     r = rOut;
+    prevEndedWithLineBand = false;
     if (addLineBandAfter) {
-      lineBlockBands.push([r, r + 2.0]);
-      ringCircles.push({ r: r + 2.0, w: 2.0 });
-      r += 2.0;
+      insertLineBand();
     }
     return { rIn, rOut, rMid };
   };
 
+  const hiddenSet = new Set(hiddenLayers);
   const activeCount = Math.max(0, icebergLevel - 2);
-  const activeKeys = layerOrder.slice(0, activeCount);
+  const activeKeys = layerOrder.slice(0, activeCount).filter((k) => !hiddenSet.has(k));
 
-  for (const key of activeKeys) {
+  for (let i = 0; i < activeKeys.length; i++) {
+    const key = activeKeys[i];
+    const hasNext = i < activeKeys.length - 1;
     if (key === 'hexAndGate') {
       // 03 卦象與閘門：數字環＋卦象環
       layout.gateNumber = allocBand(4.4, true, false);
       layout.hexagram = allocBand(7.0, true, true);
     } else if (key === 'zodiac') {
-      // 04 星座
       layout.zodiac = allocBand(7.0, false, true);
     } else if (key === 'quadrant') {
-      // 05 二爻(四象)
       layout.quadrant = allocBand(7.0, false, true);
     } else if (key === 'trigram') {
-      // 06 三爻(八卦)
       layout.trigram = allocBand(7.0, false, true);
     } else if (key === 'godhead') {
-      // 07 四爻(神格)
       layout.godhead = allocBand(7.0, false, true);
     } else if (key === 'dnaBase') {
-      // 08 鹼基
       layout.dnaBase = allocBand(6.8, true, false);
     } else if (key === 'codon') {
-      // 09 密碼子
-      layout.codon = allocBand(4.2, true, false);
+      // 密碼子與相鄰其他層之間都畫出爻線層
+      layout.codon = allocBand(4.2, true, hasNext, true);
     } else if (key === 'centerBlock') {
-      // 10 九中心（立體中心環）
       layout.centerBlock = allocBand(7.0, true, false);
     }
   }
@@ -956,7 +967,7 @@ function computeDynamicRingLayout(
 
 /**
  * 大阪世博「大屋根」扁平厚圓環（動態由內向外排列）
- * - 依「人類設計冰山」層級 03→10（8 層獨立可拖曳排序）即時重算半徑
+ * - 依「人類設計冰山」層級 03→10（8 層獨立可拖曳排序與單層顯隱）即時重算半徑
  * - 結合 MandalaBatchedLayers 合併幾何／InstancedMesh 將 Draw Calls 壓低至 < 100
  */
 export function MandalaRing3D() {
@@ -966,6 +977,7 @@ export function MandalaRing3D() {
   const theme = useWorldStore((s) => s.theme);
   const icebergLevel = useViewStore((s) => s.icebergLevel);
   const mandalaLayerOrder = useViewStore((s) => s.mandalaLayerOrder);
+  const hiddenMandalaLayers = useViewStore((s) => s.hiddenMandalaLayers);
   const { derived } = useDisplayDerived();
   const config = useSceneConfigStore((s) => s.config);
   const isLight = theme === 'light';
@@ -974,8 +986,23 @@ export function MandalaRing3D() {
   const showBaseMandala = icebergLevel >= 3;
 
   const ringLayout = useMemo(
-    () => computeDynamicRingLayout(icebergLevel, mandalaLayerOrder),
-    [icebergLevel, mandalaLayerOrder]
+    () => computeDynamicRingLayout(icebergLevel, mandalaLayerOrder, hiddenMandalaLayers),
+    [icebergLevel, mandalaLayerOrder, hiddenMandalaLayers]
+  );
+
+  const quadNumColors: Record<QuadrantId, string> = useMemo(
+    () => ({
+      initiation: config.colorQuadInitiation,
+      civilization: config.colorQuadCivilization,
+      duality: config.colorQuadDuality,
+      mutation: config.colorQuadMutation,
+    }),
+    [
+      config.colorQuadInitiation,
+      config.colorQuadCivilization,
+      config.colorQuadDuality,
+      config.colorQuadMutation,
+    ]
   );
 
   const centerMap = useMemo(() => Object.fromEntries(CENTERS.map((c) => [c.id, c])), []);
@@ -1594,7 +1621,7 @@ export function MandalaRing3D() {
               radius={ringLayout.gateNumber.rMid}
               y={config.gateRingNumberY}
               size={config.gateNumberSize}
-              isLight={isLight}
+              quadColors={quadNumColors}
             />
           )}
 

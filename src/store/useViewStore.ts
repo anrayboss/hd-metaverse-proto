@@ -93,6 +93,13 @@ export const DEFAULT_PLANET_TOGGLES: PlanetToggles = {
 interface PersistedUiState {
   icebergLevel?: IcebergLevel;
   mandalaLayerOrder?: MandalaLayerKey[];
+  hiddenMandalaLayers?: MandalaLayerKey[];
+}
+
+function sanitizeHidden(raw?: unknown): MandalaLayerKey[] {
+  if (!Array.isArray(raw)) return [];
+  const validSet = new Set<MandalaLayerKey>(DEFAULT_MANDALA_LAYER_ORDER);
+  return Array.from(new Set(raw.filter((k): k is MandalaLayerKey => validSet.has(k as MandalaLayerKey))));
 }
 
 function sanitizeOrder(raw?: unknown): MandalaLayerKey[] {
@@ -142,6 +149,8 @@ export interface ViewState {
   icebergLevel: IcebergLevel;
   /** 03～10 獨立曼陀羅層次的由內向外排序（可透過 ☰ 漢堡拖曳即時調整） */
   mandalaLayerOrder: MandalaLayerKey[];
+  /** 編輯模式下個別隱藏的曼陀羅層次 */
+  hiddenMandalaLayers: MandalaLayerKey[];
   /** 左上角互斥展開選單（齒輪 studio 與眼睛 eye 互斥） */
   activeTopLeftMenu: TopLeftMenu;
   /** 右上人形玩家面板 */
@@ -159,6 +168,8 @@ export interface ViewState {
   setIcebergLevel: (level: IcebergLevel) => void;
   stepIcebergLevel: (delta: -1 | 1) => void;
   reorderMandalaLayers: (fromIndex: number, toIndex: number) => void;
+  toggleMandalaLayerVisibility: (key: MandalaLayerKey) => void;
+  resetIcebergDefaults: () => void;
   toggleTopLeftMenu: (menu: 'eye' | 'studio') => void;
   closeTopLeftMenus: () => void;
   setShowChartDrawer: (open: boolean) => void;
@@ -180,6 +191,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
       ? persistedUi.icebergLevel
       : 9,
   mandalaLayerOrder: sanitizeOrder(persistedUi.mandalaLayerOrder),
+  hiddenMandalaLayers: sanitizeHidden(persistedUi.hiddenMandalaLayers),
   activeTopLeftMenu: null,
   showChartDrawer: false,
   showPlayerSwitchModal: false,
@@ -227,9 +239,9 @@ export const useViewStore = create<ViewState>((set, get) => ({
   setIcebergLevel: (icebergLevel) => {
     const prev = get().icebergLevel;
     savePersistedUiState({ icebergLevel });
-    // 冰山 01/02 ↔ 03+ 切換一律綁定在曼陀羅版塊（mandala）座標
+    // 冰山 01/02 ↔ 03+ 切換一律綁定在曼陀羅版塊（mandala）座標；02→03 保持俯視人體圖視角
     if (icebergLevel <= 2 || prev <= 2) {
-      useStageStore.getState().focusZone('mandala');
+      useStageStore.getState().focusZone('mandala', prev <= 2 && icebergLevel >= 3);
     }
     set({ icebergLevel, displayMode: 'universe-3d' });
   },
@@ -257,6 +269,29 @@ export const useViewStore = create<ViewState>((set, get) => ({
     cur.splice(toIndex, 0, moved);
     savePersistedUiState({ mandalaLayerOrder: cur });
     set({ mandalaLayerOrder: cur });
+  },
+
+  toggleMandalaLayerVisibility: (key) => {
+    const cur = get().hiddenMandalaLayers;
+    const next = cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key];
+    savePersistedUiState({ hiddenMandalaLayers: next });
+    set({ hiddenMandalaLayers: next });
+  },
+
+  resetIcebergDefaults: () => {
+    const defaultOrder = [...DEFAULT_MANDALA_LAYER_ORDER];
+    savePersistedUiState({
+      icebergLevel: 10,
+      mandalaLayerOrder: defaultOrder,
+      hiddenMandalaLayers: [],
+    });
+    useStageStore.getState().focusZone('mandala', false);
+    set({
+      icebergLevel: 10,
+      mandalaLayerOrder: defaultOrder,
+      hiddenMandalaLayers: [],
+      displayMode: 'universe-3d',
+    });
   },
 
   toggleTopLeftMenu: (menu) =>

@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { MANDALA_GATES, RING_RADII } from '../data/mandalaData';
+import { MANDALA_GATES, QuadrantId, RING_RADII } from '../data/mandalaData';
 
 const MANDALA_3D_ANGLE_OFFSET = 0;
 const DOUBLE_ORB_CODON_RINGS = new Set(['旋風之環', '奇蹟之環', '啟迪者之環']);
@@ -120,18 +120,18 @@ export function BatchedHexagrams3D({
 
 /**
  * 2. 64 閘門數字環：1 顆 InstancedMesh + 8×8 Canvas Atlas（1 Draw Call，取代 64 個 troika Text）
- *    維持跟隨鏡頭水平旋轉不倒立、零萬向鎖。
+ *    無白框、比照 2D 曼陀羅依四象限上色，維持跟隨鏡頭水平旋轉不倒立、零萬向鎖。
  */
 export function BatchedGateNumbers3D({
   radius = RING_RADII.gateNumber,
   y,
   size,
-  isLight,
+  quadColors,
 }: {
   radius?: number;
   y: number;
   size: number;
-  isLight: boolean;
+  quadColors: Record<QuadrantId, string>;
 }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const lastRotRef = useRef(Number.NaN);
@@ -145,22 +145,17 @@ export function BatchedGateNumbers3D({
       ctx.clearRect(0, 0, 1024, 1024);
       const cell = 128;
       ctx.font =
-        '700 72px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Segoe UI", sans-serif';
+        '700 74px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.lineWidth = 10;
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = isLight ? '#ffffff' : '#05070e';
-      ctx.fillStyle = isLight ? '#0f172a' : '#e2e8f0';
 
       MANDALA_GATES.forEach((gate, i) => {
         const col = i % 8;
         const row = Math.floor(i / 8);
         const cx = col * cell + cell * 0.5;
         const cy = row * cell + cell * 0.5 + 3;
-        const txt = String(gate.gate);
-        ctx.strokeText(txt, cx, cy);
-        ctx.fillText(txt, cx, cy);
+        ctx.fillStyle = quadColors[gate.quadrant] || '#0f172a';
+        ctx.fillText(String(gate.gate), cx, cy);
       });
     }
     const tex = new THREE.CanvasTexture(canvas);
@@ -168,7 +163,12 @@ export function BatchedGateNumbers3D({
     tex.anisotropy = 8;
     tex.needsUpdate = true;
     return tex;
-  }, [isLight]);
+  }, [
+    quadColors.initiation,
+    quadColors.civilization,
+    quadColors.duality,
+    quadColors.mutation,
+  ]);
 
   useEffect(() => () => atlasTexture.dispose(), [atlasTexture]);
 

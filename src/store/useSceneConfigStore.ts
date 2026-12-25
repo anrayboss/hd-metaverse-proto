@@ -163,6 +163,8 @@ export interface SceneConfig {
   colorQuadCivilization: string;
   colorQuadDuality: string;
   colorQuadMutation: string;
+  /** 冰山滾軸純水藍色（可於前端調色盤與開發者調色盤自訂） */
+  colorIceberg: string;
   // 3D 人體圖閘門數字自訂水平偏移 [dx, dz]（可於前端滑鼠拖曳調整並寫回 JSON）
   gateDigitOffsets: Record<string, [number, number]>;
   // 調參面板與調色盤資料夾自訂順序（長按資料夾標題上下拖曳調整，並隨「寫回本機 JSON」持久化）
@@ -231,6 +233,7 @@ export const DEFAULT_SCENE_CONFIG: SceneConfig = {
   zenLabelOffsetX: rawInitial.zenLabelOffsetX ?? 12.8,
   zenLabelOffsetZ: rawInitial.zenLabelOffsetZ ?? -3.2,
   zenLabelY: rawInitial.zenLabelY ?? 0.28,
+  colorIceberg: rawInitial.colorIceberg ?? '#38bdf8',
   gateDigitOffsets: { ...(rawInitial.gateDigitOffsets ?? {}) },
   studioFolderOrder: Array.isArray(rawInitial.studioFolderOrder)
     ? [...rawInitial.studioFolderOrder]

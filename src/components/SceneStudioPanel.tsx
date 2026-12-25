@@ -125,6 +125,7 @@ const PALETTE_KEYS = [
   'colorQuadCivilization',
   'colorQuadDuality',
   'colorQuadMutation',
+  'colorIceberg',
 ] as const;
 
 type PaletteKey = (typeof PALETTE_KEYS)[number];
@@ -482,6 +483,7 @@ export function SceneStudioPanel() {
           colorQuadCivilization: { value: DEFAULT_SCENE_CONFIG.colorQuadCivilization, label: '第二象限 文明' },
           colorQuadDuality: { value: DEFAULT_SCENE_CONFIG.colorQuadDuality, label: '第三象限 二元' },
           colorQuadMutation: { value: DEFAULT_SCENE_CONFIG.colorQuadMutation, label: '第四象限 突變' },
+          colorIceberg: { value: DEFAULT_SCENE_CONFIG.colorIceberg, label: '冰山滾軸色' },
         },
         { collapsed: true }
       ),
