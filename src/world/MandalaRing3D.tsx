@@ -659,25 +659,28 @@ function computeFixedRingLayout(icebergLevel: number, gateRingWidth = 4.4): Dyna
   if (icebergLevel >= 7) {
     layout.gateNumber = addFloorBand(74.8, gateOuter, true);
   }
-  // 08 二爻(四象)
+  // 08 二爻(四象)：閘門與象限之間加上爻線層；象限外緣亦加上爻線層（還原分層前經典畫法）
+  const quadIn = gateOuter + 2.0;
+  const quadOut = quadIn + 7.0;
+  const quadOuterLineOut = quadOut + 2.0;
   if (icebergLevel >= 8) {
-    layout.quadrant = addFloorBand(gateOuter, gateOuter + 7.0, false);
-    if (icebergLevel >= 9) {
-      addLineBand(gateOuter + 7.0, gateOuter + 9.0);
-    }
+    addLineBand(gateOuter, quadIn);
+    layout.quadrant = addFloorBand(quadIn, quadOut, false);
+    addLineBand(quadOut, quadOuterLineOut);
   }
-  // 09 卦象
+  // 09 卦象（無框線、無 64 格分割線，底盤柔和延伸包覆卦象，對齊分層前經典比例 +3.0m / disc +3.8m）
+  const hexMid = quadOuterLineOut + 3.0;
   if (icebergLevel >= 9) {
-    layout.hexagram = addFloorBand(gateOuter + 9.0, gateOuter + 16.6, true);
-    addLineBand(gateOuter + 16.6, gateOuter + 18.6);
+    layout.hexagram = { rIn: hexMid - 3.0, rOut: hexMid + 3.0, rMid: hexMid };
   }
-  // 10 鹼基（無地板！直接懸浮於最外圈底板之外）
+  // 10 鹼基（無地板、無框線，直接懸浮於卦象圓盤之外，對齊分層前經典間距 +4.7m）
   if (icebergLevel >= 10) {
-    layout.dnaBase = { rIn: gateOuter + 19.8, rOut: gateOuter + 26.6, rMid: gateOuter + 23.2 };
+    const baseIn = hexMid + 4.7;
+    layout.dnaBase = { rIn: baseIn, rOut: baseIn + 6.8, rMid: baseIn + 3.4 };
   }
 
   layout.outerContentRadius = outerFloorR;
-  layout.discRadius = outerFloorR + 1.4;
+  layout.discRadius = icebergLevel >= 9 ? hexMid + 3.8 : outerFloorR + 1.4;
   return layout;
 }
 
