@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   FixingState,
   getActivePlanetList,
@@ -49,6 +49,29 @@ function InfoBtn({
   );
 }
 
+const AVATAR_STORAGE_KEY = 'hd_player_avatars_v1';
+
+function loadPlayerAvatars(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(AVATAR_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePlayerAvatar(recordKey: string, dataUrl: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const map = loadPlayerAvatars();
+    map[recordKey] = dataUrl;
+    window.localStorage.setItem(AVATAR_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore quota errors
+  }
+}
+
 export function ChartResultPanel({
   onOpenInfo,
   onNewChart,
@@ -74,6 +97,26 @@ export function ChartResultPanel({
   const { derived } = useDisplayDerived();
 
   const varSectionRef = useRef<HTMLDivElement>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const recordKey = `${chart.name}|${chart.birthDate}|${chart.birthTime}|${chart.timezone}`;
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(() => loadPlayerAvatars()[recordKey] ?? null);
+
+  useEffect(() => {
+    setAvatarUrl(loadPlayerAvatars()[recordKey] ?? null);
+  }, [recordKey]);
+
+  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        savePlayerAvatar(recordKey, reader.result);
+        setAvatarUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   useEffect(() => {
     const el = varSectionRef.current;
@@ -160,14 +203,46 @@ export function ChartResultPanel({
   const showPersonalitySide = viewMode === 1 || viewMode === 2;
 
   return (
-    <aside className="chart-drawer">
+    <aside className="chart-drawer" aria-label="玩家 RPG 數值面板">
       <div className="chart-drawer__top">
-        <div>
-          <div className="chart-drawer__name">
-            {chart.name === '當下流日' ? '當下流日' : `${chart.name}的人類圖`}
-          </div>
-          <div className="chart-drawer__meta">
-            {chart.birthDate} {chart.birthTime} · {chart.locationLabel}
+        <div className="rpg-profile-bar">
+          <button
+            type="button"
+            className="rpg-avatar-btn"
+            onClick={() => avatarInputRef.current?.click()}
+            title="點擊設定此檔案代表相片（本機記憶）"
+            aria-label="設定玩家代表相片"
+          >
+            {avatarUrl ? (
+              <img src={avatarUrl} alt={chart.name} className="rpg-avatar-img" />
+            ) : (
+              <span>👤</span>
+            )}
+          </button>
+          <input
+            ref={avatarInputRef}
+            type="file"
+            accept="image/*"
+            style={{ display: 'none' }}
+            onChange={handleAvatarUpload}
+          />
+          <div className="rpg-profile-info">
+            <div className="rpg-profile-name-row">
+              <span className="chart-drawer__name">
+                {chart.name === '當下流日' ? '當下流日' : chart.name}
+              </span>
+              <button
+                type="button"
+                className="rpg-switch-btn"
+                onClick={onNewChart}
+                title="回到出生資料輸入與命例搜尋頁"
+              >
+                切換玩家
+              </button>
+            </div>
+            <div className="chart-drawer__meta">
+              {chart.birthDate} {chart.birthTime} · {chart.locationLabel}
+            </div>
           </div>
         </div>
         <button
@@ -175,7 +250,7 @@ export function ChartResultPanel({
           className="inspector-close"
           style={{ position: 'static' }}
           onClick={() => setShowChartDrawer(false)}
-          title="收合跑圖面板"
+          title="收合玩家面板"
         >
           ✕
         </button>

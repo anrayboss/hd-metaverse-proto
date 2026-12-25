@@ -188,6 +188,10 @@ const STUDIO_PARAM_SPECS: Record<StudioNumericKey, ParamSpec> = {
   macroWallGateNumSize: { min: 0.16, max: 1.0, step: 0.02, label: '內牆閘門數字大小' },
   macroAvatarScale: { min: 0.1, max: 0.6, step: 0.02, label: '房內金探子縮放' },
   macroCameraDist: { min: 1.5, max: 10.0, step: 0.2, label: '傳送進入鏡頭距離' },
+  zenLabelSize: { min: 0.6, max: 3.5, step: 0.05, label: 'ZenHD 側標字級' },
+  zenLabelOffsetX: { min: 6, max: 24, step: 0.2, label: 'ZenHD 側標左右距' },
+  zenLabelOffsetZ: { min: -14, max: 14, step: 0.2, label: 'ZenHD 側標前後偏移' },
+  zenLabelY: { min: 0.05, max: 4.0, step: 0.05, label: 'ZenHD 側標高度' },
   // 通道管線與匯流點
   channelRadius: { min: 0.06, max: 0.8, step: 0.01, label: '一般通道管徑' },
   channelActiveRadius: { min: 0.08, max: 1.0, step: 0.01, label: '定義通道管徑' },
@@ -345,6 +349,10 @@ export function SceneStudioPanel() {
           macroWallGateNumSize: numCtrl('macroWallGateNumSize'),
           macroAvatarScale: numCtrl('macroAvatarScale'),
           macroCameraDist: numCtrl('macroCameraDist'),
+          zenLabelSize: numCtrl('zenLabelSize'),
+          zenLabelOffsetX: numCtrl('zenLabelOffsetX'),
+          zenLabelOffsetZ: numCtrl('zenLabelOffsetZ'),
+          zenLabelY: numCtrl('zenLabelY'),
         },
         { collapsed: true }
       ),

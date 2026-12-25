@@ -25,8 +25,10 @@ flowchart TB
         FLAT["FlatChartStage.tsx<br/>2D 視圖容器"]
         BG2D["BodyGraph2DSvg.tsx<br/>2D 人體圖"]
         BM2D["BasicMandala2D.tsx<br/>2D 基礎曼陀羅"]
-        RES["ChartResultPanel.tsx<br/>跑圖結果與清單"]
-        HUD["HudOverlay.tsx<br/>3D HUD / 空間傳送按鈕"]
+        RES["ChartResultPanel.tsx<br/>右上人形玩家 RPG 面板（頭像/切換/Ra標籤/閘門）"]
+        HUD["HudOverlay.tsx<br/>3D HUD / 出生輸入＋暱稱搜尋 / 空間傳送"]
+        EYE["PlayerEyeMenu.tsx<br/>左上眼睛互斥選單（檢視分層＋前端調色盤）"]
+        ICEBERG["IcebergSlider.tsx<br/>左側人類設計冰山 01→07 滾軸＋01 市面表格"]
         MODAL["InfoModal.tsx<br/>閘門與通道卡片"]
         IDLE["IdleCinematicOverlay.tsx<br/>待機電影模式"]
         STUDIO["SceneStudioPanel.tsx<br/>Leva 創作者即時調參"]
@@ -38,7 +40,8 @@ flowchart TB
 
     subgraph World["3D 元宇宙場景層 (src/world/)"]
         UNI["UniverseScene.tsx<br/>R3F 總場景與燈光"]
-        MANDALA["MandalaRing3D.tsx<br/>3D 終極曼陀羅 10 層環"]
+        MANDALA["MandalaRing3D.tsx<br/>3D 終極曼陀羅冰山 01→07 分層＋02 Zen HD 側標"]
+        MBATCH["MandalaBatchedLayers.tsx<br/>Instanced/合併幾何（64卦/64數/192鹼基/64密碼子，8 DC）"]
         BG3D["BodyGraph3D.tsx<br/>3D 巨觀九中心與 36 通道"]
         PHYS["bodyGraphPhysics.ts<br/>凸包牆面碰撞與 10-20-34-57 管線"]
         CORR["PhysiologyCorridors3D.tsx<br/>64 閘門生理走廊"]
@@ -51,6 +54,7 @@ flowchart TB
         PERF["DevPerfMonitor.tsx<br/>r3f-perf 與 3D 指標採樣"]
 
         UNI --> MANDALA
+        MANDALA --> MBATCH
         UNI --> BG3D
         UNI --> CORR
         UNI --> AVATAR
@@ -213,8 +217,8 @@ flowchart LR
 | `src/engine/` | 純前端 NASA JPL DE442s＋Horizons 凱龍星曆求值器與通用 `findTimeWhen()`（`jplEphemeris.ts`）、Web Worker 離線程算圖管線（`ephemerisCore.ts`、`ephemeris.worker.ts`、`ephemeris.ts`）、N 層 `ActivationLayer[]` 與 Canonical/Display 分析引擎（`chartLayers.ts`、`hdCalculator.ts`、`hdChart.ts`）與本機紀錄存取（`chartRecords.ts`） |
 | `src/store/` | Zustand 狀態中心：拆分 `useChartsStore.ts`（星盤與疊加層）、`useViewStore.ts`（視圖與開關）、`useStageStore.ts`（3D 階段與空間），搭配 `chartSelectors.ts`（Memo Selector，衍生資料不存 Store）、`useWorldStore.ts`（相容橋接層）與 `useSceneConfigStore.ts`（對接 `sceneConfig.json`） |
 | `src/utils/appMode.ts` | 切分開發者 server（`:5178`）與玩家 server（`:5179`）執行模式，並提供零重繪效能指標匯流排 |
-| `src/world/` | Three.js / R3F 3D 場景：終極曼陀羅、巨觀九中心／36 通道物理空間（`bodyGraphPhysics.ts`）、64 閘門走廊、金探子角色、鏡頭控制器、微中子場、尺規與 `DevPerfMonitor`（`r3f-perf`） |
-| `src/components/` | 2D 平面人體圖、基礎曼陀羅、星盤結果清單、3D HUD（含空間快捷傳送）、閘門／通道資訊卡、電影待機覆蓋層、Leva 調參面板與 `DevPerfHud` |
+| `src/world/` | Three.js / R3F 3D 場景：終極曼陀羅冰山分層與 8-DC 合併／Instanced 幾何層（`MandalaRing3D.tsx`、`MandalaBatchedLayers.tsx`）、巨觀九中心／36 通道物理空間（`bodyGraphPhysics.ts`）、64 閘門走廊、金探子角色、鏡頭控制器、微中子場、尺規與 `DevPerfMonitor`（`r3f-perf`） |
+| `src/components/` | 2D 平面人體圖、基礎曼陀羅、右上人形玩家 RPG 面板（`ChartResultPanel.tsx`）、左上眼睛互斥選單（`PlayerEyeMenu.tsx`）、左側人類設計冰山滾軸與 01 市面雙側表（`IcebergSlider.tsx`）、3D HUD、閘門／通道資訊卡、電影待機覆蓋層、Leva 調參面板與 `DevPerfHud` |
 | `src/data/` | 曼陀羅結構常數、離線城市時區、輪迴交叉名稱、術語與通道字典、預設場景參數 JSON |
 | `public/` | NASA JPL 1900–2100 精簡星曆二進位檔（`ephemeris/de442s-1900-2100.bin`、`ephemeris/chiron-1900-2100.bin`）、3D 人體圖模型（`models/bodygraph.glb`）與 2D 向量底圖（`assets/body-graph.svg`） |
 | `scripts/` | 星曆裁切建置腳本（`build-ephemeris.mjs`）與 CI / 本機驗證腳本（`npm run verify`），檢查字典完整性與星盤計算正確性 |

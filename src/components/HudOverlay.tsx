@@ -57,7 +57,14 @@ export function HudOverlay() {
   const [cityId, setCityId] = useState(
     CITY_OPTIONS.find((c) => c.label === chart.locationLabel)?.id || DEFAULT_CITY.id
   );
+  const [recordQuery, setRecordQuery] = useState('');
   const [infoModal, setInfoModal] = useState<InfoModalRequest | null>(null);
+
+  const filteredRecords = recordQuery.trim()
+    ? chartRecords.filter((rec) =>
+        rec.name.toLowerCase().includes(recordQuery.trim().toLowerCase())
+      )
+    : chartRecords;
 
   const selectedCity = CITY_OPTIONS.find((c) => c.id === cityId) || DEFAULT_CITY;
 
@@ -161,22 +168,22 @@ export function HudOverlay() {
         <div className="header-actions">
           <button
             type="button"
-            className={`btn-outline btn-icon-emoji ${showChartDrawer ? 'btn-outline--active' : ''}`}
+            className={`player-icon-btn ${showChartDrawer ? 'player-icon-btn--active' : ''}`}
             onClick={() => setShowChartDrawer(!showChartDrawer)}
-            title={showChartDrawer ? '收合跑圖結果' : '展開跑圖結果'}
-            aria-label="跑圖結果"
+            title={showChartDrawer ? '收合玩家 RPG 面板' : '開啟玩家 RPG 面板（檔案／Ra 標籤包／閘門列表）'}
+            aria-label="玩家 RPG 面板"
           >
-            📊
+            👤
           </button>
         </div>
       </header>
 
-      {/* Stage 0：鳥瞰出生入口（僅在 3D 模式或點再跑一張切回 intro 時顯示） */}
+      {/* Stage 0：鳥瞰出生入口（僅在 3D 模式或點切換玩家切回 intro 時顯示） */}
       {displayMode === 'universe-3d' && stage === 'intro' && (
         <section className="intro-card" style={{ alignSelf: 'flex-start', margin: 'auto 0 0 0' }}>
           <h1>把自主權還給你</h1>
           <p className="intro-card__desc">
-            輸入出生時間與地點，透過瑞士星曆表計算意識／無意識 30 筆星體閘門與爻線，並自動存入紀錄。
+            輸入出生時間與地點，透過 NASA JPL DE442s 星曆計算意識／無意識 30 筆星體閘門與爻線，並自動存入紀錄。
           </p>
 
           <form onSubmit={handleGenerateAndEnter} className="intro-form">
@@ -271,16 +278,27 @@ export function HudOverlay() {
             </div>
 
             {chartRecords.length > 0 && (
-              <div className="intro-history-row">
+              <div className="intro-history-row" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <input
+                  type="search"
+                  placeholder="🔍 以暱稱搜尋已存檔命例…"
+                  value={recordQuery}
+                  onChange={(e) => setRecordQuery(e.target.value)}
+                />
                 <select
                   className="hd-select"
                   defaultValue=""
                   onChange={(e) => {
-                    if (e.target.value) loadSavedRecord(e.target.value);
+                    if (e.target.value) {
+                      loadSavedRecord(e.target.value);
+                      setStage('free-roam');
+                    }
                   }}
                 >
-                  <option value="">📂 快速載入歷史紀錄（{chartRecords.length} 筆）</option>
-                  {chartRecords.map((rec) => (
+                  <option value="">
+                    📂 快速載入歷史紀錄（{filteredRecords.length} / {chartRecords.length} 筆）
+                  </option>
+                  {filteredRecords.map((rec) => (
                     <option key={rec.id} value={rec.id}>
                       {rec.name} · {rec.birthDate} {rec.birthTime} ({rec.locationLabel})
                     </option>
