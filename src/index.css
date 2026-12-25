@@ -1695,7 +1695,7 @@ body,
   position: fixed;
   top: 16px;
   left: 16px;
-  z-index: 95;
+  z-index: 9210;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2410,11 +2410,11 @@ body,
   transform: scale(1.04);
 }
 
-/* 左上角眼睛選單（位於既有左上齒輪按鈕右側，不重疊） */
+/* 左上角眼睛選單（位於左上齒輪按鈕正下方） */
 .player-eye-menu {
   position: fixed;
-  top: 16px;
-  left: 64px;
+  top: 62px;
+  left: 16px;
   z-index: 9200;
   pointer-events: auto;
 }
@@ -2422,7 +2422,7 @@ body,
 .player-eye-panel {
   margin-top: 8px;
   width: 264px;
-  max-height: calc(100vh - 90px);
+  max-height: calc(100vh - 120px);
   overflow-y: auto;
   border-radius: 14px;
   background: rgba(15, 23, 42, 0.88);
@@ -2983,7 +2983,7 @@ body,
 
 /* 01 市面人類圖 2D 版面（桌機向右留白避開左上展開之眼睛 UI，手機自動恢復置中上下排列） */
 .iceberg-2d-stage--market {
-  padding-left: min(344px, 26vw);
+  padding-left: min(296px, 24vw);
 }
 
 @media (max-width: 1100px) {
