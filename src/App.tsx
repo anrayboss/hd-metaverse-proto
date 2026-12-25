@@ -3,7 +3,6 @@ import { UniverseScene } from './world/UniverseScene';
 import { FlatChartStage } from './components/FlatChartStage';
 import { HudOverlay } from './components/HudOverlay';
 import { SceneStudioPanel } from './components/SceneStudioPanel';
-import { IcebergSlider } from './components/IcebergSlider';
 import { PlayerEyeMenu } from './components/PlayerEyeMenu';
 import { IdleCinematicOverlay } from './components/IdleCinematicOverlay';
 import { DevPerfHud } from './components/DevPerfHud';
@@ -31,7 +30,6 @@ export function App() {
       {displayMode === 'universe-3d' ? <UniverseScene /> : <FlatChartStage />}
       <HudOverlay />
       <PlayerEyeMenu />
-      <IcebergSlider />
       <SceneStudioPanel />
       {IS_DEV_SERVER && <DevPerfHud />}
       <IdleCinematicOverlay />

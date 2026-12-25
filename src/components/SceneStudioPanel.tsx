@@ -6,6 +6,7 @@ import {
   useSceneConfigStore,
 } from '../store/useSceneConfigStore';
 import { DisplayMode, useWorldStore } from '../store/useWorldStore';
+import { useViewStore } from '../store/useViewStore';
 import { IS_DEV_SERVER } from '../utils/appMode';
 
 const DISPLAY_MODES: Array<{ id: DisplayMode; label: string; short: string }> = [
@@ -192,6 +193,9 @@ const STUDIO_PARAM_SPECS: Record<StudioNumericKey, ParamSpec> = {
   zenLabelOffsetX: { min: 6, max: 24, step: 0.2, label: 'ZenHD 側標左右距' },
   zenLabelOffsetZ: { min: -14, max: 14, step: 0.2, label: 'ZenHD 側標前後偏移' },
   zenLabelY: { min: 0.05, max: 4.0, step: 0.05, label: 'ZenHD 側標高度' },
+  marketTableScale: { min: 0.5, max: 2.0, step: 0.05, label: '市面地板表格縮放' },
+  marketTableOffsetX: { min: 8, max: 26, step: 0.2, label: '市面星體表左右距' },
+  marketTableY: { min: 0.05, max: 3.0, step: 0.02, label: '市面地板表格高度' },
   // 通道管線與匯流點
   channelRadius: { min: 0.06, max: 0.8, step: 0.01, label: '一般通道管徑' },
   channelActiveRadius: { min: 0.08, max: 1.0, step: 0.01, label: '定義通道管徑' },
@@ -292,7 +296,8 @@ export function SceneStudioPanel() {
   const studioFolderOrder = useSceneConfigStore((s) => s.config.studioFolderOrder);
   const paletteFolderOrder = useSceneConfigStore((s) => s.config.paletteFolderOrder);
 
-  const [gearOpen, setGearOpen] = useState(false);
+  const gearOpen = useViewStore((s) => s.activeTopLeftMenu === 'studio');
+  const toggleTopLeftMenu = useViewStore((s) => s.toggleTopLeftMenu);
   const [activeLevaPanel, setActiveLevaPanel] = useState<'studio' | 'palette' | null>(null);
   const studioWrapRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
@@ -353,6 +358,9 @@ export function SceneStudioPanel() {
           zenLabelOffsetX: numCtrl('zenLabelOffsetX'),
           zenLabelOffsetZ: numCtrl('zenLabelOffsetZ'),
           zenLabelY: numCtrl('zenLabelY'),
+          marketTableScale: numCtrl('marketTableScale'),
+          marketTableOffsetX: numCtrl('marketTableOffsetX'),
+          marketTableY: numCtrl('marketTableY'),
         },
         { collapsed: true }
       ),
@@ -462,15 +470,15 @@ export function SceneStudioPanel() {
       ),
       '九中心色碼': folder(
         {
-          colorCenterHead: { value: DEFAULT_SCENE_CONFIG.colorCenterHead, label: '頭頂 Head' },
-          colorCenterAjna: { value: DEFAULT_SCENE_CONFIG.colorCenterAjna, label: '心智 Ajna' },
-          colorCenterThroat: { value: DEFAULT_SCENE_CONFIG.colorCenterThroat, label: '喉嚨 Throat' },
-          colorCenterG: { value: DEFAULT_SCENE_CONFIG.colorCenterG, label: '自性 G' },
-          colorCenterEgo: { value: DEFAULT_SCENE_CONFIG.colorCenterEgo, label: '心臟 Ego' },
-          colorCenterSolar: { value: DEFAULT_SCENE_CONFIG.colorCenterSolar, label: '情緒 Solar' },
-          colorCenterSpleen: { value: DEFAULT_SCENE_CONFIG.colorCenterSpleen, label: '脾臟 Spleen' },
-          colorCenterSacral: { value: DEFAULT_SCENE_CONFIG.colorCenterSacral, label: '薦骨 Sacral' },
-          colorCenterRoot: { value: DEFAULT_SCENE_CONFIG.colorCenterRoot, label: '根部 Root' },
+          colorCenterHead: { value: DEFAULT_SCENE_CONFIG.colorCenterHead, label: '頭頂中心' },
+          colorCenterAjna: { value: DEFAULT_SCENE_CONFIG.colorCenterAjna, label: '心智中心' },
+          colorCenterThroat: { value: DEFAULT_SCENE_CONFIG.colorCenterThroat, label: '喉嚨中心' },
+          colorCenterG: { value: DEFAULT_SCENE_CONFIG.colorCenterG, label: '自性中心' },
+          colorCenterEgo: { value: DEFAULT_SCENE_CONFIG.colorCenterEgo, label: '心臟中心' },
+          colorCenterSolar: { value: DEFAULT_SCENE_CONFIG.colorCenterSolar, label: '情緒中心' },
+          colorCenterSpleen: { value: DEFAULT_SCENE_CONFIG.colorCenterSpleen, label: '脾臟中心' },
+          colorCenterSacral: { value: DEFAULT_SCENE_CONFIG.colorCenterSacral, label: '薦骨中心' },
+          colorCenterRoot: { value: DEFAULT_SCENE_CONFIG.colorCenterRoot, label: '根中心' },
         },
         { collapsed: true }
       ),
@@ -861,7 +869,7 @@ export function SceneStudioPanel() {
         <button
           type="button"
           className={`studio-gear-btn ${gearOpen ? 'studio-gear-btn--open' : ''}`}
-          onClick={() => setGearOpen((v) => !v)}
+          onClick={() => toggleTopLeftMenu('studio')}
           aria-expanded={gearOpen}
           aria-label="開啟設定與工具選單"
           title="設定、檢視模式、調參與操作說明"
@@ -894,7 +902,7 @@ export function SceneStudioPanel() {
               <span className="hud-brand__dot" />
               <div>
                 <div className="studio-gear-brand__title">人類設計宇宙｜1/64 閘門走廊</div>
-                <div className="studio-gear-brand__sub">鳥瞰曼陀羅 · 瑞士星曆表 30 星體跑圖</div>
+                <div className="studio-gear-brand__sub">鳥瞰曼陀羅 · NASA JPL 星曆 30 星體跑圖</div>
               </div>
             </div>
 

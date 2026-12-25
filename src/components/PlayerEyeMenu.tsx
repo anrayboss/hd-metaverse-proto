@@ -1,11 +1,12 @@
 /**
  * 左上角元宇宙玩家「眼睛 👁️ icon」互斥選單
  *
- * - 點擊左上眼睛按鈕展開／收合，內含兩個互斥展開資料夾（開一個自動關另一個）：
- *   1. 📁 檢視與分層：視角切換、行星切換、四箭頭切換、立體中心環切換(checkbox)、人類設計冰山層級
- *   2. 📁 前端調色盤：核心色彩即時調整（自動寫入 localStorage）＋ 一鍵重設
+ * - 與開發者服左上齒輪（🔧）按鈕互斥（由 useViewStore.activeTopLeftMenu 控制）
+ * - 內部兩個資料夾互斥展開（開一個自動關另一個）：
+ *   1. 📁 檢視與分層：視角切換、行星切換、四箭頭切換、立體中心環切換(checkbox)、人類設計冰山縱向滾軸
+ *   2. 📁 前端調色盤：核心配色與九中心（名稱完全對齊中央人體圖九中心）＋一鍵重設
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ICEBERG_LEVELS,
   IcebergLevel,
@@ -16,6 +17,8 @@ import { SceneConfig, useSceneConfigStore } from '../store/useSceneConfigStore';
 import { PlanetToggles, ViewMode } from '../engine/hdCalculator';
 
 type EyeFolder = 'view' | 'palette' | null;
+
+const VISIBLE_ICEBERG_LEVELS = ICEBERG_LEVELS.filter((m) => m.level >= 1);
 
 const VIEW_MODES: Array<{ mode: ViewMode; label: string }> = [
   { mode: 0, label: '無意識' },
@@ -37,6 +40,7 @@ const VARIABLE_LEVELS: Array<{ level: VariableDetailLevel; label: string }> = [
   { level: 3, label: 'CTB' },
 ];
 
+/** 九中心名稱完全對齊中央人體圖中心房間名稱（src/data/mandalaData.ts CENTERS） */
 const QUICK_PALETTE_ITEMS: Array<{ key: keyof SceneConfig; label: string }> = [
   { key: 'colorDesign', label: '無意識紅' },
   { key: 'colorPersonality', label: '意識黑' },
@@ -45,19 +49,161 @@ const QUICK_PALETTE_ITEMS: Array<{ key: keyof SceneConfig; label: string }> = [
   { key: 'colorFloorLight', label: '淺色底盤' },
   { key: 'colorChannelActive', label: '定義通道' },
   { key: 'colorChannelInactive', label: '未定義通道' },
-  { key: 'colorCenterHead', label: '頂輪' },
-  { key: 'colorCenterAjna', label: '邏輯' },
-  { key: 'colorCenterThroat', label: '喉嚨' },
-  { key: 'colorCenterG', label: 'G 中心' },
-  { key: 'colorCenterEgo', label: '意志力' },
-  { key: 'colorCenterSolar', label: '情緒' },
-  { key: 'colorCenterSpleen', label: '直覺' },
-  { key: 'colorCenterSacral', label: '薦骨' },
-  { key: 'colorCenterRoot', label: '根部' },
+  { key: 'colorCenterHead', label: '頭頂中心' },
+  { key: 'colorCenterAjna', label: '心智中心' },
+  { key: 'colorCenterThroat', label: '喉嚨中心' },
+  { key: 'colorCenterG', label: '自性中心' },
+  { key: 'colorCenterEgo', label: '心臟中心' },
+  { key: 'colorCenterSpleen', label: '脾臟中心' },
+  { key: 'colorCenterSacral', label: '薦骨中心' },
+  { key: 'colorCenterSolar', label: '情緒中心' },
+  { key: 'colorCenterRoot', label: '根中心' },
 ];
 
+/** 內嵌於眼睛選單內的「人類設計冰山」倒三角縱向滾軸 */
+function EmbeddedIcebergSlider() {
+  const icebergLevel = useViewStore((s) => s.icebergLevel);
+  const setIcebergLevel = useViewStore((s) => s.setIcebergLevel);
+  const stepIcebergLevel = useViewStore((s) => s.stepIcebergLevel);
+
+  const trackRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    let lastAt = 0;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const now = performance.now();
+      if (now - lastAt < 130) return;
+      lastAt = now;
+      stepIcebergLevel(e.deltaY > 0 ? 1 : -1);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [stepIcebergLevel]);
+
+  const activeLevel = Math.max(1, Math.min(7, icebergLevel)) as IcebergLevel;
+  const activeMeta =
+    VISIBLE_ICEBERG_LEVELS.find((m) => m.level === activeLevel) ?? VISIBLE_ICEBERG_LEVELS[0];
+  const ratio = (activeLevel - 1) / (VISIBLE_ICEBERG_LEVELS.length - 1);
+
+  const updateFromClientY = (clientY: number) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const t = Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+    const idx = Math.round(t * (VISIBLE_ICEBERG_LEVELS.length - 1));
+    const target = VISIBLE_ICEBERG_LEVELS[idx];
+    if (target && target.level !== activeLevel) {
+      setIcebergLevel(target.level);
+    }
+  };
+
+  return (
+    <div ref={wrapRef} className="eye-iceberg-box">
+      <div className="eye-section__label">
+        <span>人類設計冰山</span>
+        <b>
+          {activeMeta.code} {activeMeta.shortLabel}
+        </b>
+      </div>
+      <div className="eye-iceberg-row">
+        <div
+          ref={trackRef}
+          className={`iceberg-slider__track iceberg-slider__track--compact ${
+            dragging ? 'iceberg-slider__track--dragging' : ''
+          }`}
+          role="slider"
+          aria-label="人類設計冰山層級"
+          aria-valuemin={1}
+          aria-valuemax={7}
+          aria-valuenow={activeLevel}
+          aria-valuetext={`${activeMeta.code} ${activeMeta.label}`}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            setDragging(true);
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // ignore
+            }
+            updateFromClientY(e.clientY);
+          }}
+          onPointerMove={(e) => {
+            if (!dragging) return;
+            e.stopPropagation();
+            updateFromClientY(e.clientY);
+          }}
+          onPointerUp={(e) => {
+            if (!dragging) return;
+            setDragging(false);
+            try {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            } catch {
+              // ignore
+            }
+          }}
+          onPointerCancel={() => setDragging(false)}
+        >
+          <svg
+            className="iceberg-slider__triangle"
+            viewBox="0 0 44 176"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="eyeIcebergGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="rgba(186, 230, 253, 0.72)" />
+                <stop offset="25%" stopColor="rgba(56, 189, 248, 0.42)" />
+                <stop offset="100%" stopColor="rgba(15, 23, 42, 0.65)" />
+              </linearGradient>
+            </defs>
+            <polygon points="22,4 40,172 4,172" fill="url(#eyeIcebergGrad)" />
+          </svg>
+
+          {VISIBLE_ICEBERG_LEVELS.map((m, idx) => {
+            const topPct = (idx / (VISIBLE_ICEBERG_LEVELS.length - 1)) * 100;
+            return (
+              <span
+                key={m.level}
+                className={`iceberg-slider__dot ${m.level <= activeLevel ? 'iceberg-slider__dot--active' : ''}`}
+                style={{ top: `${topPct}%` }}
+              />
+            );
+          })}
+
+          <div className="iceberg-slider__thumb-wrap" style={{ top: `${ratio * 100}%` }}>
+            <div className="iceberg-slider__thumb" />
+          </div>
+        </div>
+
+        {/* 右側層級快速點選列表 */}
+        <div className="eye-iceberg-ticks">
+          {VISIBLE_ICEBERG_LEVELS.map((m) => (
+            <button
+              key={m.level}
+              type="button"
+              className={`eye-iceberg-tick ${m.level === activeLevel ? 'eye-iceberg-tick--active' : ''}`}
+              onClick={() => setIcebergLevel(m.level)}
+              title={m.summary}
+            >
+              <span className="eye-iceberg-tick__code">{m.code}</span>
+              <span>{m.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function PlayerEyeMenu() {
-  const [open, setOpen] = useState(false);
+  const open = useViewStore((s) => s.activeTopLeftMenu === 'eye');
+  const toggleTopLeftMenu = useViewStore((s) => s.toggleTopLeftMenu);
   const [activeFolder, setActiveFolder] = useState<EyeFolder>('view');
 
   const viewMode = useViewStore((s) => s.viewMode);
@@ -68,8 +214,6 @@ export function PlayerEyeMenu() {
   const setVariableDetailLevel = useViewStore((s) => s.setVariableDetailLevel);
   const showCenterMarkerRing = useViewStore((s) => s.showCenterMarkerRing);
   const toggleCenterMarkerRing = useViewStore((s) => s.toggleCenterMarkerRing);
-  const icebergLevel = useViewStore((s) => s.icebergLevel);
-  const setIcebergLevel = useViewStore((s) => s.setIcebergLevel);
 
   const config = useSceneConfigStore((s) => s.config);
   const setConfig = useSceneConfigStore((s) => s.setConfig);
@@ -84,7 +228,7 @@ export function PlayerEyeMenu() {
       <button
         type="button"
         className={`player-icon-btn ${open ? 'player-icon-btn--active' : ''}`}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => toggleTopLeftMenu('eye')}
         title="檢視與視覺控制（視角／行星／四箭頭／立體中心環／冰山分層／調色盤）"
         aria-label="檢視與視覺控制"
         aria-expanded={open}
@@ -168,26 +312,8 @@ export function PlayerEyeMenu() {
                   <span>顯示外環 64 顆立體中心環</span>
                 </label>
 
-                {/* 人類設計冰山滾軸同步選擇 */}
-                <div className="eye-section">
-                  <div className="eye-section__label">
-                    <span>人類設計冰山</span>
-                    <b>
-                      0{icebergLevel}{' '}
-                      {ICEBERG_LEVELS.find((m) => m.level === icebergLevel)?.shortLabel ?? ''}
-                    </b>
-                  </div>
-                  <input
-                    type="range"
-                    className="hd-var-slider"
-                    min={1}
-                    max={7}
-                    step={1}
-                    value={Math.max(1, icebergLevel)}
-                    onChange={(e) => setIcebergLevel(Number(e.target.value) as IcebergLevel)}
-                    aria-label="人類設計冰山層級"
-                  />
-                </div>
+                {/* 人類設計冰山縱向滾軸 */}
+                <EmbeddedIcebergSlider />
               </div>
             )}
           </div>
@@ -222,11 +348,7 @@ export function PlayerEyeMenu() {
                     );
                   })}
                 </div>
-                <button
-                  type="button"
-                  className="eye-reset-btn"
-                  onClick={resetPalette}
-                >
+                <button type="button" className="eye-reset-btn" onClick={resetPalette}>
                   ↩️ 重設預設配色
                 </button>
               </div>

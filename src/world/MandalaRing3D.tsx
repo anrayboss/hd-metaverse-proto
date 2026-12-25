@@ -28,6 +28,7 @@ import {
   BatchedGateNumbers3D,
   BatchedHexagrams3D,
 } from './MandalaBatchedLayers';
+import { MarketFloorLayout3D } from './MarketFloorLayout3D';
 
 type PlanetKey = CelestialBodyKey;
 
@@ -1379,6 +1380,9 @@ export function MandalaRing3D() {
 
   return (
     <group>
+      {/* 01 市面人類圖：桌機／手機自適應水平地板星體與主屬性表格（無四箭頭） */}
+      <MarketFloorLayout3D />
+
       {/* 02 Zen HD 兩側平面純文字（左側 Gate 16 管線外：能量區塊；右側 Gate 35 管線外：模式） */}
       {showZenLabels && (
         <group name="ZenHdSideLabels3D">

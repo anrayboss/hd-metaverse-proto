@@ -7,20 +7,12 @@ import {
   PLANET_SYMBOLS,
   PlanetaryActivation,
   TERM_MAP,
-  ViewMode,
 } from '../engine/hdCalculator';
 import { useChartsStore } from '../store/useChartsStore';
-import { useViewStore, VariableDetailLevel } from '../store/useViewStore';
+import { useViewStore } from '../store/useViewStore';
 import { useStageStore } from '../store/useStageStore';
 import { useDisplayDerived } from '../store/chartSelectors';
 import { InfoModalRequest } from './InfoModal';
-
-const VARIABLE_LEVEL_LABELS: Array<{ level: VariableDetailLevel; label: string }> = [
-  { level: 0, label: '隱藏' },
-  { level: 1, label: '純箭頭' },
-  { level: 2, label: 'CT' },
-  { level: 3, label: 'CTB' },
-];
 
 function getFixingSymbol(state: FixingState): string {
   if (state === 'Exalted') return '▲';
@@ -84,19 +76,13 @@ export function ChartResultPanel({
   const loadSavedRecord = useChartsStore((s) => s.loadSavedRecord);
 
   const viewMode = useViewStore((s) => s.viewMode);
-  const variableDetailLevel = useViewStore((s) => s.variableDetailLevel);
   const planetToggles = useViewStore((s) => s.planetToggles);
-  const setViewMode = useViewStore((s) => s.setViewMode);
-  const setVariableDetailLevel = useViewStore((s) => s.setVariableDetailLevel);
-  const stepVariableDetailLevel = useViewStore((s) => s.stepVariableDetailLevel);
-  const togglePlanet = useViewStore((s) => s.togglePlanet);
   const setShowChartDrawer = useViewStore((s) => s.setShowChartDrawer);
 
   const enterCorridorByGate = useStageStore((s) => s.enterCorridorByGate);
 
   const { derived } = useDisplayDerived();
 
-  const varSectionRef = useRef<HTMLDivElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const recordKey = `${chart.name}|${chart.birthDate}|${chart.birthTime}|${chart.timezone}`;
   const [avatarUrl, setAvatarUrl] = useState<string | null>(() => loadPlayerAvatars()[recordKey] ?? null);
@@ -117,22 +103,6 @@ export function ChartResultPanel({
     };
     reader.readAsDataURL(file);
   };
-
-  useEffect(() => {
-    const el = varSectionRef.current;
-    if (!el) return;
-    let lastWheelAt = 0;
-    const handleWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const now = performance.now();
-      if (now - lastWheelAt < 140) return;
-      lastWheelAt = now;
-      // 向上滾增加數值顯示、向下滾減少
-      stepVariableDetailLevel(e.deltaY < 0 ? 1 : -1);
-    };
-    el.addEventListener('wheel', handleWheel, { passive: false });
-    return () => el.removeEventListener('wheel', handleWheel);
-  }, [stepVariableDetailLevel]);
 
   const activePlanets = getActivePlanetList(planetToggles);
 
@@ -192,12 +162,6 @@ export function ChartResultPanel({
         })}
     </div>
   );
-
-  const viewModes: Array<{ mode: ViewMode; label: string }> = [
-    { mode: 0, label: '無意識' },
-    { mode: 1, label: '本命圖' },
-    { mode: 2, label: '意識' },
-  ];
 
   const showDesignSide = viewMode === 0 || viewMode === 1;
   const showPersonalitySide = viewMode === 1 || viewMode === 2;
@@ -424,132 +388,7 @@ export function ChartResultPanel({
             </div>
           </details>
 
-          {/* 視角切換 */}
-          <div className="hd-control-block">
-            <div className="hd-control-title">
-              <span>視角切換</span>
-              <InfoBtn onClick={() => onOpenInfo({ mode: 'Label', category: 'cons_uncons' })} />
-            </div>
-            <div className="hd-btn-row">
-              {viewModes.map((vm) => (
-                <button
-                  key={vm.mode}
-                  type="button"
-                  className={`hd-seg-btn ${viewMode === vm.mode ? 'hd-seg-btn--active' : ''}`}
-                  onClick={() => setViewMode(vm.mode)}
-                >
-                  {vm.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* 行星切換 */}
-          <div className="hd-control-block">
-            <div className="hd-control-title">
-              <span>行星切換</span>
-              <InfoBtn onClick={() => onOpenInfo({ mode: 'Label', category: 'asteroid' })} />
-            </div>
-            <div className="hd-btn-row">
-              <button
-                type="button"
-                className={`hd-seg-btn ${planetToggles.nodes ? 'hd-seg-btn--active' : ''}`}
-                onClick={() => togglePlanet('nodes')}
-              >
-                南北交
-              </button>
-              <button
-                type="button"
-                className={`hd-seg-btn ${planetToggles.chiron ? 'hd-seg-btn--active' : ''}`}
-                onClick={() => togglePlanet('chiron')}
-              >
-                凱龍星
-              </button>
-              <button
-                type="button"
-                className={`hd-seg-btn ${planetToggles.lilith ? 'hd-seg-btn--active' : ''}`}
-                onClick={() => togglePlanet('lilith')}
-              >
-                莉莉絲
-              </button>
-              <button
-                type="button"
-                className={`hd-seg-btn ${planetToggles.angles ? 'hd-seg-btn--active' : ''}`}
-                onClick={() => togglePlanet('angles')}
-              >
-                四大尖軸
-              </button>
-            </div>
-          </div>
-
-          {/* 四箭頭 Variables（左上=吸收、右上=動機、左下=環境、右下=視角；支援滾輪與控制 bar 切換 隱藏 / 純箭頭 / CT / CTB） */}
-          <div
-            ref={varSectionRef}
-            className="hd-control-block hd-variables-section"
-            title="滑鼠滾輪或拖曳控制條切換：隱藏 ↔ 純箭頭 ↔ CT ↔ CTB"
-          >
-            <div className="hd-control-title hd-var-header">
-              <span>四箭頭數值</span>
-              <span className="hd-var-hint">滾輪 / 拖曳</span>
-            </div>
-
-            <div className="hd-var-bar">
-              <input
-                type="range"
-                className="hd-var-slider"
-                min={0}
-                max={3}
-                step={1}
-                value={variableDetailLevel}
-                onChange={(e) => setVariableDetailLevel(Number(e.target.value) as VariableDetailLevel)}
-                aria-label="四箭頭數值顯示層級"
-              />
-              <div className="hd-var-ticks hd-var-ticks--4">
-                {VARIABLE_LEVEL_LABELS.map((item) => (
-                  <button
-                    key={item.level}
-                    type="button"
-                    className={`hd-var-tick ${variableDetailLevel === item.level ? 'hd-var-tick--active' : ''}`}
-                    onClick={() => setVariableDetailLevel(item.level)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="hd-variables-grid">
-              {derived.variables.map((v) => {
-                const isNodeArrow = v.position === 'bl' || v.position === 'br';
-                const sideVisible =
-                  (v.side === 'design' && showDesignSide) ||
-                  (v.side === 'personality' && showPersonalitySide);
-                const visible =
-                  sideVisible && (!isNodeArrow || planetToggles.nodes) && variableDetailLevel >= 1;
-                return (
-                  <div
-                    key={v.position}
-                    className={`hd-var-chip hd-var-chip--${v.side} ${visible ? '' : 'hd-var-chip--hidden'}`}
-                    title={`${v.label}｜C${v.color} T${v.tone} B${v.base}`}
-                  >
-                    <div className="hd-var-top">
-                      <span className="hd-var-arrow">{v.isLeft ? '◀' : '▶'}</span>
-                      <span className="hd-var-label">{v.label}</span>
-                    </div>
-                    {variableDetailLevel >= 2 && (
-                      <div className="hd-var-ctb">
-                        {variableDetailLevel >= 3
-                          ? `C${v.color} T${v.tone} B${v.base}`
-                          : `C${v.color} T${v.tone}`}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 兩側星體列表（點擊任一閘門直接進走廊） */}
+          {/* 兩側星體閘門列表（點擊任一閘門直接進走廊；視角／星體／四箭頭切換已移至左上眼睛選單） */}
           <div className="hd-planets-split">
             {renderPlanetColumn('無意識 Design', 'hd-planet-col--design', chart.design, showDesignSide)}
             {renderPlanetColumn(

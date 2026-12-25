@@ -70,6 +70,8 @@ function savePersistedUiState(partial: PersistedUiState): void {
 
 const persistedUi = loadPersistedUiState();
 
+export type TopLeftMenu = 'eye' | 'studio' | null;
+
 export interface ViewState {
   theme: ThemeMode;
   displayMode: DisplayMode;
@@ -80,6 +82,8 @@ export interface ViewState {
   icebergLevel: IcebergLevel;
   /** 外環 64 顆立體中心模型獨立開關（預設關閉，壓低 Draw Call） */
   showCenterMarkerRing: boolean;
+  /** 左上角互斥展開選單（齒輪 studio 與眼睛 eye 互斥） */
+  activeTopLeftMenu: TopLeftMenu;
   /** 右上人形 RPG 面板（原右側跑圖結果抽屜） */
   showChartDrawer: boolean;
   /** 出生資料輸入與命例管理彈窗（「切換玩家」入口） */
@@ -97,6 +101,8 @@ export interface ViewState {
   stepIcebergLevel: (delta: -1 | 1) => void;
   setShowCenterMarkerRing: (show: boolean) => void;
   toggleCenterMarkerRing: () => void;
+  toggleTopLeftMenu: (menu: 'eye' | 'studio') => void;
+  closeTopLeftMenus: () => void;
   setShowChartDrawer: (open: boolean) => void;
   setShowPlayerSwitchModal: (open: boolean) => void;
   setIdleCinematic: (active: boolean) => void;
@@ -116,6 +122,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
       ? persistedUi.icebergLevel
       : 7,
   showCenterMarkerRing: Boolean(persistedUi.showCenterMarkerRing ?? false),
+  activeTopLeftMenu: null,
   showChartDrawer: false,
   showPlayerSwitchModal: false,
   isIdleCinematic: false,
@@ -183,6 +190,11 @@ export const useViewStore = create<ViewState>((set, get) => ({
     savePersistedUiState({ showCenterMarkerRing: next });
     set({ showCenterMarkerRing: next });
   },
+
+  toggleTopLeftMenu: (menu) =>
+    set((s) => ({ activeTopLeftMenu: s.activeTopLeftMenu === menu ? null : menu })),
+
+  closeTopLeftMenus: () => set({ activeTopLeftMenu: null }),
 
   setShowChartDrawer: (showChartDrawer) => set({ showChartDrawer }),
 
