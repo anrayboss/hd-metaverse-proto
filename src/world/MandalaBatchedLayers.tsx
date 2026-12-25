@@ -16,6 +16,7 @@ import { avatarState } from './avatarState';
 const MANDALA_3D_ANGLE_OFFSET = 0;
 const DOUBLE_ORB_CODON_RINGS = new Set(['旋風之環', '奇蹟之環', '啟迪者之環']);
 
+const _camRight = new THREE.Vector3();
 const _tmpMat = new THREE.Matrix4();
 const _tmpPos = new THREE.Vector3();
 const _tmpQuat = new THREE.Quaternion();
@@ -24,6 +25,19 @@ const _axisY = new THREE.Vector3(0, 1, 0);
 const _axisX = new THREE.Vector3(1, 0, 0);
 const _qY = new THREE.Quaternion();
 const _qX = new THREE.Quaternion();
+
+/**
+ * 計算水平面向鏡頭視平面的 Y 軸旋轉角：
+ * 統一對齊鏡頭水平右向量（即使在正上方俯視 polar ≈ 0 時，相機右向量仍水平且長度為 1），
+ * 徹底避免正上方俯視時因極點奇異點造成 360° 亂轉。
+ */
+function getSafeCameraHorizontalYaw(camera: THREE.Camera, fallbackYaw: number): number {
+  _camRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+  const rx = _camRight.x;
+  const rz = _camRight.z;
+  if (rx * rx + rz * rz < 1e-4) return fallbackYaw;
+  return Math.atan2(-rz, rx);
+}
 
 export interface BatchedCenterSideFace {
   pos: [number, number, number];
@@ -141,11 +155,15 @@ export function BatchedGateNumbers3D({
   radius = RING_RADII.gateNumber,
   y,
   size,
+  fontWeight = 900,
+  strokeWidth = 4.5,
   quadColors,
 }: {
   radius?: number;
   y: number;
   size: number;
+  fontWeight?: number;
+  strokeWidth?: number;
   quadColors: Record<QuadrantId, string>;
 }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
@@ -158,13 +176,13 @@ export function BatchedGateNumbers3D({
     if (ctx) {
       ctx.clearRect(0, 0, 1024, 1024);
       const cell = 128;
-      // 原本 700 74px，加粗 1/4（900 + 同色圓角外描邊 4.5px）
+      const w = Math.max(100, Math.min(900, Math.round(fontWeight / 100) * 100));
       ctx.font =
-        '900 76px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Segoe UI", sans-serif';
+        `${w} 76px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Segoe UI", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
-      ctx.lineWidth = 4.5;
+      ctx.lineWidth = Math.max(0, strokeWidth);
 
       MANDALA_GATES.forEach((gate, i) => {
         const col = i % 8;
@@ -172,10 +190,12 @@ export function BatchedGateNumbers3D({
         const cx = col * cell + cell * 0.5;
         const cy = row * cell + cell * 0.5 + 3;
         const fillColor = quadColors[gate.quadrant] || '#0f172a';
-        ctx.strokeStyle = fillColor;
         ctx.fillStyle = fillColor;
         const label = String(gate.gate);
-        ctx.strokeText(label, cx, cy);
+        if (strokeWidth > 0) {
+          ctx.strokeStyle = fillColor;
+          ctx.strokeText(label, cx, cy);
+        }
         ctx.fillText(label, cx, cy);
       });
     }
@@ -185,6 +205,8 @@ export function BatchedGateNumbers3D({
     tex.needsUpdate = true;
     return tex;
   }, [
+    fontWeight,
+    strokeWidth,
     quadColors.initiation,
     quadColors.civilization,
     quadColors.duality,
@@ -623,34 +645,90 @@ function CenterBodyInstancedGroup({
   cid,
   geometry,
   color,
-  matrices,
+  positions,
+  scale,
+  yawRef,
 }: {
   cid: CenterId;
   geometry: THREE.BufferGeometry;
   color: string;
-  matrices: THREE.Matrix4[];
+  positions: Array<[number, number, number]>;
+  scale: number;
+  yawRef: React.MutableRefObject<number>;
 }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
+  const lastAppliedYawRef = useRef(Number.NaN);
 
   useEffect(() => {
-    const mesh = meshRef.current;
-    if (!mesh) return;
-    matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
-    mesh.instanceMatrix.needsUpdate = true;
-  }, [matrices]);
+    lastAppliedYawRef.current = Number.NaN;
+  }, [positions, scale]);
 
-  if (matrices.length === 0) return null;
+  useFrame(() => {
+    const mesh = meshRef.current;
+    if (!mesh || positions.length === 0) return;
+    const yaw = yawRef.current;
+    if (Math.abs(yaw - lastAppliedYawRef.current) < 1e-4) return;
+    lastAppliedYawRef.current = yaw;
+
+    _qY.setFromAxisAngle(_axisY, yaw);
+    _tmpScale.set(scale, scale, scale);
+    for (let i = 0; i < positions.length; i++) {
+      const p = positions[i];
+      _tmpPos.set(p[0], p[1], p[2]);
+      _tmpMat.compose(_tmpPos, _qY, _tmpScale);
+      mesh.setMatrixAt(i, _tmpMat);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+
+  if (positions.length === 0) return null;
 
   return (
     <instancedMesh
       ref={meshRef}
       name={`BatchedCenterBody_${cid}`}
-      args={[geometry, undefined, matrices.length]}
+      args={[geometry, undefined, positions.length]}
       frustumCulled={false}
     >
       <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.28} />
     </instancedMesh>
   );
+}
+
+/** 建立支援單一 uYaw uniform 繞各中心原點 aCenterPos 做 Y 軸同步旋轉的批次材質 */
+function createYawFollowAtlasMaterial(
+  map: THREE.CanvasTexture,
+  yawUniform: { value: number },
+  cacheKey: string
+): THREE.MeshBasicMaterial {
+  const mat = new THREE.MeshBasicMaterial({
+    map,
+    transparent: true,
+    alphaTest: 0.05,
+    depthTest: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uYaw = yawUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 aCenterPos;\nuniform float uYaw;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vec2 _relXZ = transformed.xz - aCenterPos;
+        float _c = cos(uYaw);
+        float _s = sin(uYaw);
+        transformed.x = aCenterPos.x + _relXZ.x * _c + _relXZ.y * _s;
+        transformed.z = aCenterPos.y - _relXZ.x * _s + _relXZ.y * _c;`
+      );
+  };
+  mat.customProgramCacheKey = () => cacheKey;
+  return mat;
 }
 
 export function BatchedCenterMarkers3D({
@@ -671,10 +749,12 @@ export function BatchedCenterMarkers3D({
   centerGeometries: Partial<Record<CenterId, BatchedCenterGeomMeta>>;
 }) {
   const topGatesMeshRef = useRef<THREE.Mesh>(null);
+  const yawRef = useRef(0);
+  const yawUniformRef = useRef({ value: 0 });
 
-  // 1. 9 種中心本體分組矩陣
-  const groupedMatrices = useMemo(() => {
-    const byCenter: Record<CenterId, THREE.Matrix4[]> = {
+  // 1. 9 種中心本體分組座標（旋轉由各 InstancedMesh 依 yawRef 同步更新）
+  const groupedPositions = useMemo(() => {
+    const byCenter: Record<CenterId, Array<[number, number, number]>> = {
       head: [],
       ajna: [],
       throat: [],
@@ -685,23 +765,17 @@ export function BatchedCenterMarkers3D({
       sacral: [],
       root: [],
     };
-    const scaleVec = new THREE.Vector3(scale, scale, scale);
-    const idQuat = new THREE.Quaternion();
     for (const gate of MANDALA_GATES) {
       const angle3D = gate.angleRad + MANDALA_3D_ANGLE_OFFSET;
-      const m = new THREE.Matrix4().compose(
-        new THREE.Vector3(Math.cos(angle3D) * radius, y, Math.sin(angle3D) * radius),
-        idQuat,
-        scaleVec
-      );
-      byCenter[gate.centerId].push(m);
+      byCenter[gate.centerId].push([Math.cos(angle3D) * radius, y, Math.sin(angle3D) * radius]);
     }
     return byCenter;
-  }, [radius, y, scale]);
+  }, [radius, y]);
 
-  // 2. 合併所有側面標籤成 1 顆 BufferGeometry（1 DC）
+  // 2. 合併所有側面標籤成 1 顆 BufferGeometry（1 DC，含 aCenterPos 供 Shader 同步繞自身原點旋轉）
   const sideLabelsGeom = useMemo(() => {
     const positions: number[] = [];
+    const centerPosAttr: number[] = [];
     const uvs: number[] = [];
     const indices: number[] = [];
     let vertOffset = 0;
@@ -735,17 +809,16 @@ export function BatchedCenterMarkers3D({
         const fx = cx + face.pos[0] * scale;
         const fy = y + face.pos[1] * scale;
         const fz = cz + face.pos[2] * scale;
-        // Three.js PlaneGeometry rotation [0, rotY, 0]: local +X -> (cos(rotY), 0, -sin(rotY))
         const cosR = Math.cos(face.rotY);
         const sinR = Math.sin(face.rotY);
 
-        // bottom-left, bottom-right, top-right, top-left
         positions.push(
           fx - hw * cosR, fy - hh, fz + hw * sinR,
           fx + hw * cosR, fy - hh, fz - hw * sinR,
           fx + hw * cosR, fy + hh, fz - hw * sinR,
           fx - hw * cosR, fy + hh, fz + hw * sinR
         );
+        centerPosAttr.push(cx, cz, cx, cz, cx, cz, cx, cz);
         uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
         indices.push(
           vertOffset,
@@ -762,15 +835,17 @@ export function BatchedCenterMarkers3D({
     if (positions.length === 0) return null;
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geom.setAttribute('aCenterPos', new THREE.Float32BufferAttribute(centerPosAttr, 2));
     geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geom.setIndex(indices);
     geom.computeBoundingSphere();
     return geom;
   }, [radius, y, scale, labelScale, centerGeometries]);
 
-  // 3. 合併 64 顆頂部閘門數字成 1 顆 BufferGeometry（1 DC）
+  // 3. 合併 64 顆頂部閘門數字成 1 顆 BufferGeometry（1 DC，含 aCenterPos 供 Shader 同步旋轉）
   const topGatesGeom = useMemo(() => {
     const positions: number[] = [];
+    const centerPosAttr: number[] = [];
     const uvs: number[] = [];
     const indices: number[] = [];
     let vertOffset = 0;
@@ -789,18 +864,20 @@ export function BatchedCenterMarkers3D({
       const v0 = 1 - (row + 1) / 8;
 
       const angle3D = gate.angleRad + MANDALA_3D_ANGLE_OFFSET;
-      const cx = Math.cos(angle3D) * radius + dot.x * scale;
+      const centerX = Math.cos(angle3D) * radius;
+      const centerZ = Math.sin(angle3D) * radius;
+      const cx = centerX + dot.x * scale;
       const cy = y + (meta.topY + 0.028) * scale;
-      const cz = Math.sin(angle3D) * radius + dot.z * scale;
+      const cz = centerZ + dot.z * scale;
       const h = 0.21 * scale;
 
-      // Plane lying flat on XZ (rotation [-PI/2, 0, 0]): (-x,+z)=BL, (+x,+z)=BR, (+x,-z)=TR, (-x,-z)=TL
       positions.push(
         cx - h, cy, cz + h,
         cx + h, cy, cz + h,
         cx + h, cy, cz - h,
         cx - h, cy, cz - h
       );
+      centerPosAttr.push(centerX, centerZ, centerX, centerZ, centerX, centerZ, centerX, centerZ);
       uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
       indices.push(
         vertOffset,
@@ -816,6 +893,7 @@ export function BatchedCenterMarkers3D({
     if (positions.length === 0) return null;
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geom.setAttribute('aCenterPos', new THREE.Float32BufferAttribute(centerPosAttr, 2));
     geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geom.setIndex(indices);
     geom.computeBoundingSphere();
@@ -824,13 +902,28 @@ export function BatchedCenterMarkers3D({
 
   const sideAtlasTex = useMemo(() => createCenterSideAtlasTexture(), []);
   const topAtlasTex = useMemo(() => createCenterTopGateAtlasTexture(), []);
+  const sideLabelMat = useMemo(
+    () => createYawFollowAtlasMaterial(sideAtlasTex, yawUniformRef.current, 'batched-center-side-yaw-v1'),
+    [sideAtlasTex]
+  );
+  const topGateMat = useMemo(
+    () => createYawFollowAtlasMaterial(topAtlasTex, yawUniformRef.current, 'batched-center-top-yaw-v1'),
+    [topAtlasTex]
+  );
 
   useEffect(() => () => sideLabelsGeom?.dispose(), [sideLabelsGeom]);
   useEffect(() => () => topGatesGeom?.dispose(), [topGatesGeom]);
+  useEffect(() => () => sideLabelMat.dispose(), [sideLabelMat]);
+  useEffect(() => () => topGateMat.dispose(), [topGateMat]);
   useEffect(() => () => sideAtlasTex.dispose(), [sideAtlasTex]);
   useEffect(() => () => topAtlasTex.dispose(), [topAtlasTex]);
 
-  useFrame(() => {
+  useFrame(({ camera }) => {
+    // 水平跟隨鏡頭視平面，正上方俯視（polar ≈ 0）時右向量仍水平穩定，絕不亂轉向
+    const yaw = getSafeCameraHorizontalYaw(camera, yawRef.current);
+    yawRef.current = yaw;
+    yawUniformRef.current.value = yaw;
+
     const m = topGatesMeshRef.current;
     if (m) {
       m.visible = avatarState.position.y < topGateShowMaxY;
@@ -848,26 +941,20 @@ export function BatchedCenterMarkers3D({
             cid={cid}
             geometry={meta.geometry}
             color={centerColorMap[cid]}
-            matrices={groupedMatrices[cid]}
+            positions={groupedPositions[cid]}
+            scale={scale}
+            yawRef={yawRef}
           />
         );
       })}
 
       {sideLabelsGeom && (
-        <mesh name="BatchedCenterSideLabels3D" geometry={sideLabelsGeom} renderOrder={10}>
-          <meshBasicMaterial
-            map={sideAtlasTex}
-            transparent
-            alphaTest={0.05}
-            depthTest
-            depthWrite={false}
-            polygonOffset
-            polygonOffsetFactor={-2}
-            polygonOffsetUnits={-2}
-            side={THREE.DoubleSide}
-            toneMapped={false}
-          />
-        </mesh>
+        <mesh
+          name="BatchedCenterSideLabels3D"
+          geometry={sideLabelsGeom}
+          material={sideLabelMat}
+          renderOrder={10}
+        />
       )}
 
       {topGatesGeom && (
@@ -875,22 +962,10 @@ export function BatchedCenterMarkers3D({
           ref={topGatesMeshRef}
           name="BatchedCenterTopGates3D"
           geometry={topGatesGeom}
+          material={topGateMat}
           visible={false}
           renderOrder={11}
-        >
-          <meshBasicMaterial
-            map={topAtlasTex}
-            transparent
-            alphaTest={0.05}
-            depthTest
-            depthWrite={false}
-            polygonOffset
-            polygonOffsetFactor={-2}
-            polygonOffsetUnits={-2}
-            side={THREE.DoubleSide}
-            toneMapped={false}
-          />
-        </mesh>
+        />
       )}
     </group>
   );

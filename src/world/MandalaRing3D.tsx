@@ -652,7 +652,7 @@ interface DynamicRingLayout {
  * - 每層擁有唯一固定半徑（與閘門走廊 100% 對齊，不內縮不重排）
  * - 11 鹼基無地板（discRadius 僅包覆至第 10 層外緣或目前開啟之有地板最外層），鹼基懸浮於外圈虛空
  */
-function computeFixedRingLayout(icebergLevel: number): DynamicRingLayout {
+function computeFixedRingLayout(icebergLevel: number, gateRingWidth = 4.4): DynamicRingLayout {
   const lineBlockBands: Array<[number, number]> = [[32.5, 34.5]];
   const bands64: Array<[number, number]> = [[RING_RADII.atriumMax, 34.5]];
   const ringCircles: Array<{ r: number; w: number }> = [
@@ -683,6 +683,9 @@ function computeFixedRingLayout(icebergLevel: number): DynamicRingLayout {
     outerFloorR = Math.max(outerFloorR, rOut);
     return { rIn, rOut, rMid: (rIn + rOut) * 0.5 };
   };
+
+  const gateW = Math.max(2.5, gateRingWidth);
+  const gateOuter = 74.8 + gateW;
 
   // 03 密碼子（前後皆有爻線環）
   if (icebergLevel >= 3) {
@@ -716,25 +719,25 @@ function computeFixedRingLayout(icebergLevel: number): DynamicRingLayout {
   if (icebergLevel >= 7) {
     layout.centerBlock = addFloorBand(67.8, 74.8, true);
   }
-  // 08 閘門（數字環）
+  // 08 閘門（數字環，寬度可於調參面板即時調整，外圈依序順推）
   if (icebergLevel >= 8) {
-    layout.gateNumber = addFloorBand(74.8, 79.2, true);
+    layout.gateNumber = addFloorBand(74.8, gateOuter, true);
   }
   // 09 二爻(四象)
   if (icebergLevel >= 9) {
-    layout.quadrant = addFloorBand(79.2, 86.2, false);
+    layout.quadrant = addFloorBand(gateOuter, gateOuter + 7.0, false);
     if (icebergLevel >= 10) {
-      addLineBand(86.2, 88.2);
+      addLineBand(gateOuter + 7.0, gateOuter + 9.0);
     }
   }
   // 10 卦象
   if (icebergLevel >= 10) {
-    layout.hexagram = addFloorBand(88.2, 95.8, true);
-    addLineBand(95.8, 97.8);
+    layout.hexagram = addFloorBand(gateOuter + 9.0, gateOuter + 16.6, true);
+    addLineBand(gateOuter + 16.6, gateOuter + 18.6);
   }
   // 11 鹼基（無地板！直接懸浮於最外圈底板之外）
   if (icebergLevel >= 11) {
-    layout.dnaBase = { rIn: 99.0, rOut: 105.8, rMid: 102.4 };
+    layout.dnaBase = { rIn: gateOuter + 19.8, rOut: gateOuter + 26.6, rMid: gateOuter + 23.2 };
   }
 
   layout.outerContentRadius = outerFloorR;
@@ -759,7 +762,10 @@ export function MandalaRing3D() {
   const showZenLabels = icebergLevel >= 3;
   const showBaseMandala = icebergLevel >= 3;
 
-  const ringLayout = useMemo(() => computeFixedRingLayout(icebergLevel), [icebergLevel]);
+  const ringLayout = useMemo(
+    () => computeFixedRingLayout(icebergLevel, config.gateNumberRingWidth),
+    [icebergLevel, config.gateNumberRingWidth]
+  );
 
   const quadNumColors: Record<QuadrantId, string> = useMemo(
     () => ({
@@ -1390,6 +1396,8 @@ export function MandalaRing3D() {
               radius={ringLayout.gateNumber.rMid}
               y={config.gateRingNumberY}
               size={config.gateNumberSize}
+              fontWeight={config.gateNumberFontWeight}
+              strokeWidth={config.gateNumberStrokeWidth}
               quadColors={quadNumColors}
             />
           )}

@@ -251,21 +251,24 @@ export function CameraRig() {
     mandalaCenterZ,
   ]);
 
-  // 冰山 03→11 層級變動時，若處於鳥瞰狀態，自動依目前最外層半徑平順推拉鏡頭高度
+  // 冰山 03→11 層級或推拉倍率變動時，若處於鳥瞰狀態，自動依目前最外層半徑平順推拉鏡頭高度
+  const prevZoomRatioRef = useRef(config.icebergZoomRadiusRatio);
   useEffect(() => {
-    const prev = prevIcebergLevelRef.current;
+    const prevLevel = prevIcebergLevelRef.current;
+    const prevRatio = prevZoomRatioRef.current;
     prevIcebergLevelRef.current = icebergLevel;
-    if (prev === icebergLevel) return;
-    if (prev <= 2 && icebergLevel >= 3) {
+    prevZoomRatioRef.current = config.icebergZoomRadiusRatio;
+    if (prevLevel === icebergLevel && prevRatio === config.icebergZoomRadiusRatio) return;
+    if (prevLevel <= 2 && icebergLevel >= 3) {
       // 02→03 由 pendingBodyGraphTopDown 直接精準定點於俯視人體圖（y = 42），不觸發外拉
       icebergZoomTargetYRef.current = null;
       return;
     }
     if (icebergLevel >= 3 && isBirdEyeActiveRef.current) {
       const outerR = getIcebergOuterRadius(icebergLevel);
-      icebergZoomTargetYRef.current = Math.max(42, Math.min(config.birdEyeHeight, outerR * 2.15));
+      icebergZoomTargetYRef.current = Math.max(42, outerR * config.icebergZoomRadiusRatio);
     }
-  }, [icebergLevel, config.birdEyeHeight]);
+  }, [icebergLevel, config.icebergZoomRadiusRatio]);
 
   // 掛載時立即把鏡頭與 OrbitControls target 對準曼陀羅版塊中心
   useEffect(() => {

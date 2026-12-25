@@ -57,6 +57,9 @@ export interface SceneConfig {
   hexagramScale: number;
   gateNumberY: number;
   gateNumberSize: number;
+  gateNumberFontWeight: number;
+  gateNumberStrokeWidth: number;
+  gateNumberRingWidth: number;
   gateRingNumberY: number;
   baseTextY: number;
   baseTextSize: number;
@@ -115,6 +118,7 @@ export interface SceneConfig {
   centerPointLightIntensity: number;
   fogDensity: number;
   birdEyeHeight: number;
+  icebergZoomRadiusRatio: number;
   bodyGraphCamY: number;
   bodyGraphCamZ: number;
   freeRoamSpeed: number;
@@ -233,6 +237,10 @@ export const DEFAULT_SCENE_CONFIG: SceneConfig = {
   zenLabelOffsetX: rawInitial.zenLabelOffsetX ?? 12.8,
   zenLabelOffsetZ: rawInitial.zenLabelOffsetZ ?? -3.2,
   zenLabelY: rawInitial.zenLabelY ?? 0.28,
+  gateNumberFontWeight: rawInitial.gateNumberFontWeight ?? 900,
+  gateNumberStrokeWidth: rawInitial.gateNumberStrokeWidth ?? 4.5,
+  gateNumberRingWidth: rawInitial.gateNumberRingWidth ?? 4.4,
+  icebergZoomRadiusRatio: rawInitial.icebergZoomRadiusRatio ?? 2.15,
   colorIceberg: rawInitial.colorIceberg ?? '#38bdf8',
   gateDigitOffsets: { ...(rawInitial.gateDigitOffsets ?? {}) },
   studioFolderOrder: Array.isArray(rawInitial.studioFolderOrder)
