@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { PlanetToggles, ViewMode } from '../engine/hdCalculator';
+import { useStageStore } from './useStageStore';
 
 export type ThemeMode = 'light' | 'dark';
 export type DisplayMode = 'bodygraph-2d' | 'mandala-2d' | 'universe-3d';
@@ -224,7 +225,12 @@ export const useViewStore = create<ViewState>((set, get) => ({
     })),
 
   setIcebergLevel: (icebergLevel) => {
+    const prev = get().icebergLevel;
     savePersistedUiState({ icebergLevel });
+    // 冰山 01/02 ↔ 03+ 切換一律綁定在曼陀羅版塊（mandala）座標
+    if (icebergLevel <= 2 || prev <= 2) {
+      useStageStore.getState().focusZone('mandala');
+    }
     set({ icebergLevel, displayMode: 'universe-3d' });
   },
 

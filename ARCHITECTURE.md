@@ -50,8 +50,9 @@ flowchart TB
         CAM["CameraRig.tsx<br/>鏡頭控制與鍵盤/觸控移動"]
         NEU["NeutrinoField.tsx<br/>微中子粒子場"]
         MAP["WorldMapPreview3D.tsx<br/>世界地圖預覽"]
+        ZONES["worldZones.ts<br/>壹-6 開放世界版塊 ZoneId 與區域座標單一來源"]
         RULER["RulerOverlay.tsx<br/>Shift+R 3D 尺規"]
-        PERF["DevPerfMonitor.tsx<br/>r3f-perf 與 3D 指標採樣"]
+        PERF["DevPerfMonitor.tsx<br/>r3f-perf / 鏡頭版塊判定與 3D 指標採樣"]
 
         UNI --> MANDALA
         MANDALA --> MBATCH
@@ -61,6 +62,8 @@ flowchart TB
         UNI --> CAM
         UNI --> NEU
         UNI --> MAP
+        MAP --> ZONES
+        PERF --> ZONES
         UNI --> RULER
         UNI --> PERF
         BG3D <--> PHYS
@@ -217,7 +220,7 @@ flowchart LR
 | `src/engine/` | 純前端 NASA JPL DE442s＋Horizons 凱龍星曆求值器與通用 `findTimeWhen()`（`jplEphemeris.ts`）、Web Worker 離線程算圖管線（`ephemerisCore.ts`、`ephemeris.worker.ts`、`ephemeris.ts`）、N 層 `ActivationLayer[]` 與 Canonical/Display 分析引擎（`chartLayers.ts`、`hdCalculator.ts`、`hdChart.ts`）與本機紀錄存取（`chartRecords.ts`） |
 | `src/store/` | Zustand 狀態中心：拆分 `useChartsStore.ts`（星盤與疊加層）、`useViewStore.ts`（視圖與開關）、`useStageStore.ts`（3D 階段與空間），搭配 `chartSelectors.ts`（Memo Selector，衍生資料不存 Store）、`useWorldStore.ts`（相容橋接層）與 `useSceneConfigStore.ts`（對接 `sceneConfig.json`） |
 | `src/utils/appMode.ts` | 切分開發者 server（`:5178`）與玩家 server（`:5179`）執行模式，並提供零重繪效能指標匯流排 |
-| `src/world/` | Three.js / R3F 3D 場景：終極曼陀羅 03→10 獨立層動態由內向外排列與 8-DC 合併／Instanced 幾何層（`MandalaRing3D.tsx`、`MandalaBatchedLayers.tsx`）、巨觀九中心／36 通道物理空間（`bodyGraphPhysics.ts`）、64 閘門走廊、金探子角色、鏡頭控制器、微中子場、尺規與 `DevPerfMonitor`（`r3f-perf`） |
+| `src/world/` | Three.js / R3F 3D 場景：開放世界版塊區域座標單一來源（`worldZones.ts`、`WorldMapPreview3D.tsx`）、終極曼陀羅 03→10 獨立層動態由內向外排列與 8-DC 合併／Instanced 幾何層（`MandalaRing3D.tsx`、`MandalaBatchedLayers.tsx`）、巨觀九中心／36 通道物理空間（`bodyGraphPhysics.ts`）、64 閘門走廊、金探子角色、鏡頭控制器、微中子場、尺規與 `DevPerfMonitor`（`r3f-perf`＋即時版塊偵測） |
 | `src/components/` | 2D 平面人體圖、基礎曼陀羅、01 市面人類圖＆02 Zen HD 2D 視圖（`IcebergFlat2DView.tsx`）、右上人形玩家面板（`ChartResultPanel.tsx`）、左上眼睛互斥選單含 01→10 冰山漢堡拖曳滾軸（`PlayerEyeMenu.tsx`）、3D HUD、閘門／通道資訊卡、電影待機覆蓋層、Leva 調參面板（與眼睛互斥）與 `DevPerfHud` |
 | `src/data/` | 曼陀羅結構常數、離線城市時區、輪迴交叉名稱、術語與通道字典、預設場景參數 JSON |
 | `public/` | NASA JPL 1900–2100 精簡星曆二進位檔（`ephemeris/de442s-1900-2100.bin`、`ephemeris/chiron-1900-2100.bin`）、3D 人體圖模型（`models/bodygraph.glb`）與 2D 向量底圖（`assets/body-graph.svg`） |

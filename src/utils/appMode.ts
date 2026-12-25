@@ -26,6 +26,12 @@ export interface DevPerfSnapshot {
   camZ: number;
   /** 鏡頭視線與水平面（XZ 平面）夾角（度）：0° 平視、-90° 正上方俯瞰、+90° 仰望 */
   camPitchDeg: number;
+  /** 鏡頭目前所在版塊 ID 與中文名稱（壹-6 ZoneId） */
+  camZoneId: string;
+  camZoneLabel: string;
+  /** 鏡頭相對於目前所在版塊原點的區域 XZ 座標 */
+  camLocalX: number;
+  camLocalZ: number;
   posX: number;
   posY: number;
   posZ: number;
@@ -50,6 +56,10 @@ export const devPerfMetrics: DevPerfSnapshot = {
   camY: 0,
   camZ: 0,
   camPitchDeg: 0,
+  camZoneId: 'mandala',
+  camZoneLabel: '曼陀羅版塊',
+  camLocalX: 0,
+  camLocalZ: 0,
   posX: 0,
   posY: 0,
   posZ: 0,

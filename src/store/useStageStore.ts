@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { CenterId, GateInfo, MANDALA_GATES } from '../data/mandalaData';
+import type { OutdoorZoneId, PlayerLocation, ZoneId } from '../world/worldZones';
 
 /** 日後製作完整新手導覽（紅太陽進 → 走廊 → 人體圖 → 黑太陽出）時改為 true */
 export const ENABLE_SUN_GUIDE = false;
@@ -89,6 +90,10 @@ const STAGE_ORDER: JourneyStage[] = [
 
 export interface StageState {
   stage: JourneyStage;
+  /** 壹-6：統一玩家區域定位（含各版塊 ZoneId 與區域座標，取代零散空間狀態的單一真相來源） */
+  playerLocation: PlayerLocation;
+  /** 鏡頭目前所在的開放世界／室內版塊（由 DevPerfMonitor／鏡頭位置即時同步） */
+  activeCameraZoneId: ZoneId;
   selected: SelectedEntity;
   interiorSpace: InteriorSpace;
   avatarConfig: AvatarConfig;
@@ -97,6 +102,9 @@ export interface StageState {
   activeCorridorIndex: number;
   corridorRadius: number;
   corridorDirection: CorridorDirection;
+  setPlayerLocation: (loc: PlayerLocation) => void;
+  setActiveCameraZoneId: (zoneId: ZoneId) => void;
+  focusZone: (zoneId: OutdoorZoneId) => void;
   setStage: (
     stage: JourneyStage,
     sunGates?: { redSunGate: GateInfo; blackSunGate: GateInfo }
@@ -145,6 +153,8 @@ export interface StageState {
 
 export const useStageStore = create<StageState>((set, get) => ({
   stage: 'intro',
+  playerLocation: { zoneId: 'mandala', localPos: [0, 14, 0] },
+  activeCameraZoneId: 'mandala',
   selected: null,
   interiorSpace: null,
   avatarConfig: {
@@ -158,6 +168,18 @@ export const useStageStore = create<StageState>((set, get) => ({
   activeCorridorIndex: 0,
   corridorRadius: 85,
   corridorDirection: 'in',
+
+  setPlayerLocation: (playerLocation) => set({ playerLocation }),
+
+  setActiveCameraZoneId: (activeCameraZoneId) =>
+    set((s) => (s.activeCameraZoneId === activeCameraZoneId ? s : { activeCameraZoneId })),
+
+  focusZone: (zoneId) =>
+    set({
+      playerLocation: { zoneId, localPos: [0, 14, 0] },
+      activeCameraZoneId: zoneId,
+      interiorSpace: null,
+    }),
 
   setStage: (stage, sunGates) => {
     if (stage === 'corridor' && sunGates) {
@@ -218,6 +240,14 @@ export const useStageStore = create<StageState>((set, get) => ({
     const radius = startRadius ?? (dir === 'in' ? 85 : 25);
     set({
       stage: dir === 'in' ? 'corridor' : 'black-sun',
+      playerLocation: {
+        zoneId: 'gate-corridor',
+        gateNumber,
+        radius,
+        direction: dir,
+        localPos: [0, 0, radius],
+      },
+      activeCameraZoneId: 'gate-corridor',
       activeCorridorIndex: idx,
       corridorRadius: radius,
       corridorDirection: dir,
@@ -291,6 +321,8 @@ export const useStageStore = create<StageState>((set, get) => ({
     if (!ENABLE_INTERIOR_MODE) return;
     set({
       stage: 'free-roam',
+      playerLocation: { zoneId: 'macro-center', centerId, localPos: [0, 0, 0] },
+      activeCameraZoneId: 'macro-center',
       interiorSpace: { type: 'center', centerId, position, teleport },
       selected: null,
       cameraFocusTarget: null,
@@ -350,7 +382,13 @@ export const useStageStore = create<StageState>((set, get) => ({
         : s
     ),
 
-  exitInteriorSpace: () => set({ interiorSpace: null, stage: 'free-roam' }),
+  exitInteriorSpace: () =>
+    set({
+      interiorSpace: null,
+      stage: 'free-roam',
+      playerLocation: { zoneId: 'mandala', localPos: [0, 14, 0] },
+      activeCameraZoneId: 'mandala',
+    }),
 
   setAvatarConfig: (partial) =>
     set((s) => ({

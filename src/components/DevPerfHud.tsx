@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useWorldStore } from '../store/useWorldStore';
+import { useViewStore } from '../store/useViewStore';
+import { useStageStore } from '../store/useStageStore';
 import {
   devPerfMetrics,
   DevPerfSnapshot,
@@ -76,6 +78,8 @@ const R3F_LEGEND_ITEMS: Array<{ label: string; tip: string }> = [
  */
 export function DevPerfHud() {
   const displayMode = useWorldStore((s) => s.displayMode);
+  const icebergLevel = useViewStore((s) => s.icebergLevel);
+  const activeCameraZoneId = useStageStore((s) => s.activeCameraZoneId);
   const [snap, setSnap] = useState<DevPerfSnapshot>(() => ({ ...devPerfMetrics }));
   const [r3fPerfOn, setR3fPerfOn] = useState(getR3fPerfEnabled);
   const [pos, setPos] = useState<PanelPos | null>(() => (IS_DEV_SERVER ? loadSavedHudPos() : null));
@@ -288,7 +292,12 @@ export function DevPerfHud() {
 
   if (!IS_DEV_SERVER) return null;
 
-  const is3D = displayMode === 'universe-3d';
+  const isFlatIceberg =
+    displayMode === 'universe-3d' &&
+    activeCameraZoneId === 'mandala' &&
+    (icebergLevel === 1 || icebergLevel === 2);
+  const is3D = displayMode === 'universe-3d' && !isFlatIceberg;
+  const zoneDisplayLabel = isFlatIceberg ? '曼陀羅版塊' : snap.camZoneLabel || '曼陀羅版塊';
   const fpsTone = snap.fps >= 50 ? 'ok' : snap.fps >= 30 ? 'warn' : 'bad';
   const dcTone = snap.drawCalls <= 120 ? 'ok' : snap.drawCalls <= 400 ? 'warn' : 'bad';
   const tooltipBelow = pos !== null && pos.y < 140;
@@ -379,22 +388,31 @@ export function DevPerfHud() {
               </div>
             </div>
 
-            {/* 第二列：Cam 鏡頭座標與水平面夾角 */}
+            {/* 第二列：Cam 鏡頭座標、所在版塊與水平面夾角 */}
             <div
-              className="dev-perf-hud__row dev-perf-hud__tip"
-              data-tip="Cam（鏡頭世界座標，單位：公尺）與 ∠（鏡頭視線與水平面 XZ 夾角：0° 平視、-90° 正上方垂直俯瞰、+90° 仰望）"
+              className="dev-perf-hud__row dev-perf-hud__row--cam dev-perf-hud__tip"
+              data-tip={`Cam（世界座標／公尺）｜所在版塊：${zoneDisplayLabel}（區域座標 X ${snap.camLocalX.toFixed(1)}, Z ${snap.camLocalZ.toFixed(1)}）｜∠ 水平面夾角：0° 平視、-90° 正上方俯瞰`}
             >
-              <span className="dev-perf-hud__row-tag">Cam</span>
+              <div className="dev-perf-hud__cam-top">
+                <span className="dev-perf-hud__row-tag">Cam</span>
+                <span className="dev-perf-hud__zone-pill">{zoneDisplayLabel}</span>
+                {is3D && (
+                  <span className="dev-perf-hud__angle">
+                    ∠ <b>{snap.camPitchDeg.toFixed(1)}°</b>
+                  </span>
+                )}
+              </div>
               <span className="dev-perf-hud__row-vals">
                 {is3D ? (
                   <>
                     <span>X <b>{snap.camX.toFixed(1)}</b></span>
                     <span>Y <b>{snap.camY.toFixed(1)}</b></span>
                     <span>Z <b>{snap.camZ.toFixed(1)}</b></span>
-                    <span className="dev-perf-hud__angle">∠ <b>{snap.camPitchDeg.toFixed(1)}°</b></span>
                   </>
                 ) : (
-                  <span className="dev-perf-hud__muted">2D 視角無 3D 鏡頭</span>
+                  <span className="dev-perf-hud__muted">
+                    {isFlatIceberg ? `2D 冰山 0${icebergLevel}（綁定曼陀羅版塊）` : '2D 視角無 3D 鏡頭'}
+                  </span>
                 )}
               </span>
             </div>

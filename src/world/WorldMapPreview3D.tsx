@@ -2,14 +2,16 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useWorldStore } from '../store/useWorldStore';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
+import {
+  getMandalaCenterZ,
+  getWorldZones,
+  MANDALA_EDGE_MARGIN,
+  MANDALA_OUTER_RADIUS,
+  SECTOR_RADIUS,
+  SELF_PLAZA_RADIUS,
+} from './worldZones';
 
-/** 曼陀羅實心底盤外半徑約 100m，置於地圖六點鐘方向（+Z）距地圖邊緣約 10 單位 */
-export const MANDALA_OUTER_RADIUS = 100;
-export const MANDALA_EDGE_MARGIN = 10;
-
-export function getMandalaCenterZ(worldMapRadius: number): number {
-  return worldMapRadius - MANDALA_EDGE_MARGIN - MANDALA_OUTER_RADIUS;
-}
+export { getMandalaCenterZ, MANDALA_EDGE_MARGIN, MANDALA_OUTER_RADIUS };
 
 function createCirclePoints(cx: number, cz: number, radius: number, segments = 128): THREE.Vector3[] {
   const pts: THREE.Vector3[] = [];
@@ -100,32 +102,29 @@ export function WorldMapPreview3D() {
   const y = config.floorY + 0.015;
 
   const { outerGeom, plazaGeom, sectorsGeom, axesGeom, sectorCenters } = useMemo(() => {
+    const zones = getWorldZones(mapR);
     const outerPts = createCirclePoints(0, 0, mapR, 160);
     const outerG = new THREE.BufferGeometry().setFromPoints(outerPts);
 
-    const plazaR = 125; // 直徑 250m
+    const plazaR = SELF_PLAZA_RADIUS; // 直徑 250m
     const plazaPts = createCirclePoints(0, 0, plazaR, 96);
     const plazaG = new THREE.BufferGeometry().setFromPoints(plazaPts);
 
-    // 三大板塊中心：120° 分佈（6 點鐘 +Z 為引導板塊、10 點鐘為去魅板塊、2 點鐘為賦能板塊）
-    const sectorOrbitR = Math.round(mapR * (550 / 900));
-    const sectorRadius = 190; // 直徑 380m（落在 300–450m 黃金區間）
-    const sectorDefs: Array<{
-      id: string;
-      title: string;
-      subtitle: string;
-      angle: number;
-      x: number;
-      z: number;
-    }> = [
-      { id: 'guide', title: '引導板塊', subtitle: 'Ø380m · 終極曼陀羅', angle: Math.PI / 2, x: 0, z: 0 },
-      { id: 'demystify', title: '去魅板塊', subtitle: 'Ø380m · 拆標籤與話術', angle: (-5 * Math.PI) / 6, x: 0, z: 0 },
-      { id: 'empower', title: '賦能板塊', subtitle: 'Ø380m · 自性實踐', angle: -Math.PI / 6, x: 0, z: 0 },
-    ].map((s) => ({
-      ...s,
-      x: Math.cos(s.angle) * sectorOrbitR,
-      z: Math.sin(s.angle) * sectorOrbitR,
-    }));
+    // 三大板塊直接吃 worldZones.ts 單一真相來源
+    const sectorRadius = SECTOR_RADIUS; // 直徑 380m
+    const sectorDefs = (['guide-sector', 'demystify-sector', 'empower-sector'] as const).map(
+      (key) => {
+        const z = zones[key];
+        return {
+          id: key === 'guide-sector' ? 'guide' : key === 'demystify-sector' ? 'demystify' : 'empower',
+          title: z.label,
+          subtitle: z.subtitle,
+          angle: z.angle ?? 0,
+          x: z.origin[0],
+          z: z.origin[2],
+        };
+      }
+    );
 
     // 以 LineSegments 一次繪製三個板塊外圈＋中央世界樹基座小圈
     const segPositions: number[] = [];

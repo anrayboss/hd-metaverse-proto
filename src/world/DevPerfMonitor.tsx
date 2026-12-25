@@ -3,7 +3,9 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Perf } from 'r3f-perf';
 import * as THREE from 'three';
 import { avatarState } from './avatarState';
+import { getCenterZoneLabel, resolveWorldZoneAt } from './worldZones';
 import { useSceneConfigStore } from '../store/useSceneConfigStore';
+import { useStageStore } from '../store/useStageStore';
 import {
   devPerfMetrics,
   getR3fPerfEnabled,
@@ -38,6 +40,7 @@ const R3F_METRIC_TIPS: Record<string, string> = {
 export function DevPerfMonitor() {
   const { gl, camera } = useThree();
   const birdEyeHeight = useSceneConfigStore((s) => s.config.birdEyeHeight);
+  const worldMapRadius = useSceneConfigStore((s) => s.config.worldMapRadius);
   const [showR3fPerf, setShowR3fPerf] = useState(getR3fPerfEnabled);
   const [r3fPos, setR3fPos] = useState(getR3fPerfPos);
 
@@ -132,6 +135,38 @@ export function DevPerfMonitor() {
     camera.getWorldDirection(_camDir);
     const camPitchDeg = Math.asin(Math.max(-1, Math.min(1, _camDir.y))) * (180 / Math.PI);
 
+    // 壹-6：計算鏡頭所在版塊（室內優先，室外依 worldZones.ts 判定並附區域座標）
+    const stageState = useStageStore.getState();
+    const interior = stageState.interiorSpace;
+    let camZoneId: string;
+    let camZoneLabel: string;
+    let camLocalX = 0;
+    let camLocalZ = 0;
+    if (interior?.type === 'center') {
+      camZoneId = 'macro-center';
+      camZoneLabel = getCenterZoneLabel(interior.centerId);
+      camLocalX = camera.position.x - interior.position[0];
+      camLocalZ = camera.position.z - interior.position[2];
+    } else if (interior?.type === 'channel') {
+      camZoneId = 'macro-channel';
+      camZoneLabel = `通道·${interior.channelId}`;
+    } else if (stageState.stage === 'corridor' || stageState.stage === 'black-sun') {
+      camZoneId = 'gate-corridor';
+      camZoneLabel = '閘門走廊';
+      const resolved = resolveWorldZoneAt(camera.position.x, camera.position.z, worldMapRadius);
+      camLocalX = resolved.localX;
+      camLocalZ = resolved.localZ;
+    } else {
+      const resolved = resolveWorldZoneAt(camera.position.x, camera.position.z, worldMapRadius);
+      camZoneId = resolved.zoneId;
+      camZoneLabel = resolved.label;
+      camLocalX = resolved.localX;
+      camLocalZ = resolved.localZ;
+    }
+    if (stageState.activeCameraZoneId !== camZoneId) {
+      stageState.setActiveCameraZoneId(camZoneId as typeof stageState.activeCameraZoneId);
+    }
+
     devPerfMetrics.fps = fps;
     devPerfMetrics.drawCalls = calls;
     devPerfMetrics.triangles = tris;
@@ -141,6 +176,10 @@ export function DevPerfMonitor() {
     devPerfMetrics.camY = camera.position.y;
     devPerfMetrics.camZ = camera.position.z;
     devPerfMetrics.camPitchDeg = camPitchDeg;
+    devPerfMetrics.camZoneId = camZoneId;
+    devPerfMetrics.camZoneLabel = camZoneLabel;
+    devPerfMetrics.camLocalX = camLocalX;
+    devPerfMetrics.camLocalZ = camLocalZ;
     devPerfMetrics.posX = avatarState.position.x;
     devPerfMetrics.posY = avatarState.position.y;
     devPerfMetrics.posZ = avatarState.position.z;
