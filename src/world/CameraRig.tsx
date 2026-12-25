@@ -246,6 +246,16 @@ export function CameraRig() {
     mandalaCenterZ,
   ]);
 
+  // 掛載時立即把鏡頭與 OrbitControls target 對準曼陀羅版塊中心（避免 02 2D → 03 3D 重新掛載時 target 預設在世界原點 0,0,0 導致鏡頭被甩飛）
+  useEffect(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    camera.position.copy(desiredPos);
+    controls.target.copy(desiredTarget);
+    controls.update();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const forward = useMemo(() => new THREE.Vector3(), []);
   const right = useMemo(() => new THREE.Vector3(), []);
   const moveDelta = useMemo(() => new THREE.Vector3(), []);
@@ -904,6 +914,7 @@ export function CameraRig() {
   return (
     <OrbitControls
       ref={controlsRef}
+      target={[0, 0, mandalaCenterZ]}
       enabled={!isDraggingGateDigit}
       enableDamping
       dampingFactor={0.07}
