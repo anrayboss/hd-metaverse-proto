@@ -1435,11 +1435,6 @@ body,
   justify-content: center;
   overflow: auto;
   background: radial-gradient(circle at 50% 35%, #111a31, #05070e 72%);
-  transition: padding-right 0.2s ease;
-}
-
-.flat-stage--with-drawer {
-  padding-right: min(382px, 95vw);
 }
 
 [data-theme='light'] .flat-stage {

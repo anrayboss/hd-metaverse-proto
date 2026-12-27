@@ -10,10 +10,9 @@ import { BodyGraph2DSvg } from './BodyGraph2DSvg';
 export function FlatChartStage() {
   const displayMode = useWorldStore((s) => s.displayMode);
   const chart = useWorldStore((s) => s.chart);
-  const showChartDrawer = useWorldStore((s) => s.showChartDrawer);
 
   return (
-    <div className={`flat-stage ${showChartDrawer ? 'flat-stage--with-drawer' : ''}`}>
+    <div className="flat-stage">
       <div className="flat-stage__card">
         <div className="flat-stage__header">
           <div>
