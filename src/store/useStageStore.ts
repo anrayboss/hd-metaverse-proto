@@ -51,7 +51,7 @@ export type SelectedEntity =
       gates: [number, number];
       start: [number, number, number];
       end: [number, number, number];
-      /** 若為整合迴路閘門延伸段（10/20/34/57），一次列出相關的 3 張通道卡片 */
+      /** 若為整合通道閘門延伸段（10/20/34/57），一次列出相關的 3 張通道卡片 */
       cards?: ChannelCardItem[];
       sourceGate?: number;
     }

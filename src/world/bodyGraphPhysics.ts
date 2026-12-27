@@ -299,7 +299,7 @@ export interface InteriorStepResult {
   location: MacroSpaceLocation;
 }
 
-/** 10、20、34、57 整合迴路 5 段互連管線 ID（於 J10 / J34 匯流點自由切換） */
+/** 10、20、34、57 整合通道 5 段互連管線 ID（於 J10 / J34 匯流點自由切換） */
 const INTEGRATION_PIPE_IDS = new Set([
   'seg-20',
   'seg-10',
@@ -308,7 +308,7 @@ const INTEGRATION_PIPE_IDS = new Set([
   'seg-57',
 ]);
 
-/** 檢查是否可在整合迴路兩段相連管線間轉彎切換（共享匯流點） */
+/** 檢查是否可在整合通道兩段相連管線間轉彎切換（共享匯流點） */
 function areIntegrationPipesConnected(a: string, b: string): boolean {
   if (a === b) return false;
   const j10Group = new Set(['seg-20', 'seg-10', 'seg-57-20-mid']);
@@ -322,7 +322,7 @@ const _tmpRadial = new THREE.Vector3();
 /**
  * 巨觀人體圖內部移動物理核心：
  * 1. 九中心房間：實心地板托底、四面牆滑牆阻擋（引導進通道口）、正上方開口可向上飛出
- * 2. 36 通道管線：管壁四周密閉阻擋，僅於兩端連通對應中心或整合迴路匯流點，不可從管壁進出外部
+ * 2. 36 通道管線：管壁四周密閉阻擋，僅於兩端連通對應中心或整合通道匯流點，不可從管壁進出外部
  */
 export function solveMacroInteriorMovement(
   pos: THREE.Vector3,
@@ -445,7 +445,7 @@ export function solveMacroInteriorMovement(
     }
   }
 
-  // 2. 檢查是否在 10 / 20 / 34 / 57 整合迴路匯流點（J10 / J34）轉彎切換到相連分支
+  // 2. 檢查是否在 10 / 20 / 34 / 57 整合通道匯流點（J10 / J34）轉彎切換到相連分支
   if (INTEGRATION_PIPE_IDS.has(ch.channelId)) {
     let bestOther: ChannelPipePhysics | null = null;
     let bestOtherDist = Infinity;

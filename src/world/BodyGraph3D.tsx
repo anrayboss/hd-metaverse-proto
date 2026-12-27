@@ -37,10 +37,10 @@ const CENTER_NAME_TO_ID: Record<string, CenterId> = {
   center_root: 'root',
 };
 
-/** 整合迴路 6 條通道（10、20、34、57 彼此連通，由 5 段管線＋2 匯流點重拉） */
+/** 整合通道 6 條通道（10、20、34、57 彼此連通，由 5 段管線＋2 匯流點重拉） */
 const INTEGRATION_ALL_IDS = new Set(['57-20', '10-20', '34-20', '34-10', '57-10', '34-57']);
 
-/** 整合迴路各閘門延伸段對應之 3 條通道 ID */
+/** 整合通道各閘門延伸段對應之 3 條通道 ID */
 const INTEGRATION_GATE_CHANNEL_IDS: Record<number, string[]> = {
   10: ['10-20', '34-10', '57-10'],
   20: ['10-20', '34-20', '57-20'],
@@ -1166,7 +1166,7 @@ function SplineAtriumBodyGraph({
     }
   }, [modelRoot, centerMeshes, centerPositions, config.centerWallOutset]);
 
-  // 排除 6 條整合迴路通道（10、20、34、57 彼此連通，由下方 5 段互連管線＋2 匯流點重拉）
+  // 排除 6 條整合通道通道（10、20、34、57 彼此連通，由下方 5 段互連管線＋2 匯流點重拉）
   const standardChannels = useMemo(
     () =>
       CHANNELS.filter(
@@ -1178,10 +1178,10 @@ function SplineAtriumBodyGraph({
     [gatePositions]
   );
 
-  // 查詢 CHANNELS 產生某閘門對應的 3 張整合迴路通道卡片
+  // 查詢 CHANNELS 產生某閘門對應的 3 張整合通道通道卡片
   const channelById = useMemo(() => Object.fromEntries(CHANNELS.map((c) => [c.id, c])), []);
 
-  // 重拉 10、20、34、57 整合迴路 5 段互連管線（seg-20 / seg-10 / seg-57-20-mid / seg-34 / seg-57）
+  // 重拉 10、20、34、57 整合通道 5 段互連管線（seg-20 / seg-10 / seg-57-20-mid / seg-34 / seg-57）
   const integrationNetwork = useMemo(() => {
     const p20 = gatePositions[20];
     const p57 = gatePositions[57];
@@ -1252,7 +1252,7 @@ function SplineAtriumBodyGraph({
       {
         id: 'seg-20',
         name: 'Gate 20 整合分支（10-20 / 34-20 / 57-20）',
-        description: '連結喉嚨中心 20 閘門與整合迴路匯流點',
+        description: '連結喉嚨中心 20 閘門與整合通道匯流點',
         gates: [20, 10],
         start: clip20.point,
         end: j10,
@@ -1271,7 +1271,7 @@ function SplineAtriumBodyGraph({
       {
         id: 'seg-10',
         name: 'Gate 10 整合分支（10-20 / 34-10 / 57-10）',
-        description: '連結 G 中心 10 閘門與整合迴路匯流點',
+        description: '連結 G 中心 10 閘門與整合通道匯流點',
         gates: [10, 20],
         start: clip10.point,
         end: j10,
@@ -1288,7 +1288,7 @@ function SplineAtriumBodyGraph({
       {
         id: 'seg-57-20-mid',
         name: ch5720?.name ?? '第六感',
-        description: ch5720?.description ?? '連結 57 與 20 的整合迴路主幹中段',
+        description: ch5720?.description ?? '連結 57 與 20 的整合通道主幹中段',
         gates: [57, 20],
         start: j10,
         end: j34,
@@ -1305,7 +1305,7 @@ function SplineAtriumBodyGraph({
       {
         id: 'seg-34',
         name: 'Gate 34 整合分支（34-20 / 34-10 / 34-57）',
-        description: '連結薦骨中心 34 閘門與整合迴路匯流點',
+        description: '連結薦骨中心 34 閘門與整合通道匯流點',
         gates: [34, 20],
         start: clip34.point,
         end: j34,
@@ -1322,7 +1322,7 @@ function SplineAtriumBodyGraph({
       {
         id: 'seg-57',
         name: 'Gate 57 整合分支（57-20 / 57-10 / 34-57）',
-        description: '連結直覺中心 57 閘門與整合迴路匯流點',
+        description: '連結直覺中心 57 閘門與整合通道匯流點',
         gates: [57, 20],
         start: clip57.point,
         end: j34,
@@ -1719,7 +1719,7 @@ function SplineAtriumBodyGraph({
         />
       ))}
 
-      {/* 整合迴路 5 段互連管線（10 / 20 / 34 / 57 彼此連通；四端點點擊出 3 張卡片、中段出 57-20 卡片） */}
+      {/* 整合通道 5 段互連管線（10 / 20 / 34 / 57 彼此連通；四端點點擊出 3 張卡片、中段出 57-20 卡片） */}
       {integrationNetwork.segments.map((seg) => (
         <ChannelConduit
           key={seg.id}
@@ -1751,7 +1751,7 @@ function SplineAtriumBodyGraph({
         />
       ))}
 
-      {/* 整合迴路 2 顆匯流接頭球（J10 與 J34，飛入人體圖時同步變半透明） */}
+      {/* 整合通道 2 顆匯流接頭球（J10 與 J34，飛入人體圖時同步變半透明） */}
       {integrationNetwork.junctions.map((j) => (
         <mesh key={j.id} position={j.pos} renderOrder={isInInterior ? 3 : 0}>
           <sphereGeometry
