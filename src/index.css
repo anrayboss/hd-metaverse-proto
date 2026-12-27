@@ -2423,6 +2423,7 @@ body,
 
 .player-eye-panel {
   margin-top: 8px;
+  margin-left: -48px;
   width: 264px;
   max-height: calc(100vh - 90px);
   overflow-y: auto;
