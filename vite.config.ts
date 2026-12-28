@@ -121,6 +121,95 @@ function devCssEditorPlugin(): Plugin {
           }
         });
       });
+
+      server.middlewares.use('/__dev-css-editor/save-text', (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.end('Method Not Allowed');
+          return;
+        }
+        let body = '';
+        req.on('data', (chunk: Buffer | string) => {
+          body += chunk;
+        });
+        req.on('end', () => {
+          try {
+            const parsed = JSON.parse(body);
+            const oldText = String(parsed?.oldText ?? '').trim();
+            const newText = String(parsed?.newText ?? '').trim();
+            if (!oldText || !newText || oldText === newText) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ ok: false, error: '文字未變更或為空' }));
+              return;
+            }
+
+            const root = process.cwd();
+            const files: string[] = [];
+            const walk = (dir: string) => {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                  if (entry.name !== 'node_modules' && entry.name !== 'dist') walk(full);
+                } else if (/\.(tsx|ts|html)$/.test(entry.name) && entry.name !== 'DevCssEditor.tsx') {
+                  files.push(full);
+                }
+              }
+            };
+            walk(path.join(root, 'src'));
+            const indexHtml = path.join(root, 'index.html');
+            if (fs.existsSync(indexHtml)) files.push(indexHtml);
+
+            const variants = Array.from(new Set([oldText, oldText.replace(/&/g, '&amp;')]));
+            const matches: Array<{ file: string; variant: string; count: number }> = [];
+
+            for (const file of files) {
+              const content = fs.readFileSync(file, 'utf8');
+              for (const v of variants) {
+                const parts = content.split(v);
+                if (parts.length > 1) {
+                  matches.push({ file, variant: v, count: parts.length - 1 });
+                  break;
+                }
+              }
+            }
+
+            const totalHits = matches.reduce((acc, m) => acc + m.count, 0);
+            res.setHeader('Content-Type', 'application/json');
+
+            if (totalHits === 0) {
+              res.statusCode = 404;
+              res.end(
+                JSON.stringify({
+                  ok: false,
+                  error: '原始碼找不到完全相符的靜態文字（可能是動態組合文字）',
+                })
+              );
+              return;
+            }
+            if (totalHits > 1) {
+              const relList = matches.map((m) => path.relative(root, m.file)).join(', ');
+              res.statusCode = 409;
+              res.end(
+                JSON.stringify({
+                  ok: false,
+                  error: `找到 ${totalHits} 處相同文字（${relList}），為防誤改請手動編輯`,
+                })
+              );
+              return;
+            }
+
+            const hit = matches[0];
+            const content = fs.readFileSync(hit.file, 'utf8');
+            const replacement = hit.variant.includes('&amp;') ? newText.replace(/&/g, '&amp;') : newText;
+            fs.writeFileSync(hit.file, content.replace(hit.variant, replacement), 'utf8');
+            res.statusCode = 200;
+            res.end(JSON.stringify({ ok: true, file: path.relative(root, hit.file) }));
+          } catch (err) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({ ok: false, error: String(err) }));
+          }
+        });
+      });
     },
   };
 }

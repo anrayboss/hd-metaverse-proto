@@ -124,6 +124,9 @@ export function DevCssEditor() {
   const [hoverRect, setHoverRect] = useState<{ top: number; left: number; width: number; height: number; label: string } | null>(null);
   const [selectedEl, setSelectedEl] = useState<Element | null>(null);
   const [selector, setSelector] = useState('');
+  const [originalText, setOriginalText] = useState('');
+  const [editedText, setEditedText] = useState('');
+  const [canEditText, setCanEditText] = useState(false);
   const [scope, setScope] = useState<ScopeKey>('all');
   const [rules, setRules] = useState<RuleMap>({});
   const [computed, setComputed] = useState<Record<string, string>>({});
@@ -163,6 +166,14 @@ export function DevCssEditor() {
       snap[def.prop] = cs.getPropertyValue(def.prop).trim();
     }
     setComputed(snap);
+
+    const tag = el.tagName.toLowerCase();
+    const isFormOrSvg = ['input', 'textarea', 'select', 'svg', 'path', 'circle', 'line', 'g'].includes(tag);
+    const rawText = (el.textContent ?? '').trim();
+    const editable = !isFormOrSvg && rawText.length > 0 && rawText.length <= 200 && el.children.length === 0;
+    setCanEditText(editable);
+    setOriginalText(editable ? rawText : '');
+    setEditedText(editable ? rawText : '');
   }, []);
 
   // 選取模式：滑鼠懸停高亮＋攔截點擊選取物件＋Esc 退出
@@ -261,14 +272,34 @@ export function DevCssEditor() {
   const handleSave = async () => {
     setStatusMsg('儲存中…');
     try {
+      const msgs: string[] = [];
+
+      // 1. 儲存 CSS 覆寫到 src/styles.overrides.css
       const res = await fetch('/__dev-css-editor/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rules }),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || '寫入失敗');
-      setStatusMsg('✅ 已寫入 src/styles.overrides.css');
+      if (!res.ok || !data.ok) throw new Error(data.error || 'CSS 寫入失敗');
+      msgs.push('CSS 已寫入');
+
+      // 2. 若有修改文字內容，同步寫回對應原始碼檔案
+      if (canEditText && editedText.trim() && editedText.trim() !== originalText) {
+        const tRes = await fetch('/__dev-css-editor/save-text', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ oldText: originalText, newText: editedText.trim() }),
+        });
+        const tData = await tRes.json();
+        if (!tRes.ok || !tData.ok) {
+          throw new Error(tData.error || '文字寫入失敗');
+        }
+        setOriginalText(editedText.trim());
+        msgs.push(`文字已更新至 ${tData.file}`);
+      }
+
+      setStatusMsg(`✅ ${msgs.join('、')}`);
     } catch (err) {
       setStatusMsg(`❌ ${err instanceof Error ? err.message : '儲存失敗'}`);
     }
@@ -488,6 +519,26 @@ export function DevCssEditor() {
 
           {/* 屬性編輯區 */}
           <div style={{ flex: 1, overflowY: 'auto', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {/* 若選中純文字元素，可直接編輯文字內容並寫回原碼 */}
+            {canEditText && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingBottom: 8, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#fdba74', letterSpacing: '0.06em' }}>
+                  ✏️ 文字內容（按儲存同步寫回原碼）
+                </div>
+                <textarea
+                  rows={2}
+                  value={editedText}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setEditedText(nextVal);
+                    if (selectedEl) selectedEl.textContent = nextVal;
+                    setStatusMsg('文字已即時預覽（記得按儲存）');
+                  }}
+                  style={{ ...inputStyle, fontFamily: 'inherit', resize: 'vertical', lineHeight: 1.4 }}
+                />
+              </div>
+            )}
+
             {(['文字', '間距與尺寸', '外觀'] as const).map((group) => (
               <div key={group} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', letterSpacing: '0.06em' }}>
