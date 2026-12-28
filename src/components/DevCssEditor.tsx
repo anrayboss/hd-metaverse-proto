@@ -8,11 +8,22 @@ interface PropDef {
   label: string;
   group: '文字' | '間距與尺寸' | '外觀';
   type: 'text' | 'color' | 'select';
-  options?: string[];
+  options?: Array<string | { label: string; value: string }>;
   placeholder?: string;
 }
 
 const CORE_PROPS: PropDef[] = [
+  {
+    prop: 'font-family',
+    label: '字體 font-family',
+    group: '文字',
+    type: 'select',
+    options: [
+      { label: '(目前預設)', value: '' },
+      { label: '襯線體 (Noto Serif TC)', value: "'Noto Serif TC', 'Cormorant Garamond', Georgia, serif" },
+      { label: '黑體 (Noto Sans TC)', value: "'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', sans-serif" },
+    ],
+  },
   { prop: 'font-size', label: '字級 font-size', group: '文字', type: 'text', placeholder: '16px' },
   {
     prop: 'font-weight',
@@ -504,11 +515,20 @@ export function DevCssEditor() {
                           onChange={(e) => updateProp(def.prop, e.target.value)}
                           style={inputStyle}
                         >
-                          {def.options?.map((opt) => (
-                            <option key={opt} value={opt} style={{ background: '#111827', color: '#fff' }}>
-                              {opt || `(目前: ${compVal || '預設'})`}
-                            </option>
-                          ))}
+                          {def.options?.map((opt) => {
+                            const optVal = typeof opt === 'string' ? opt : opt.value;
+                            const optLabel =
+                              typeof opt === 'string'
+                                ? opt || `(目前: ${compVal || '預設'})`
+                                : optVal === ''
+                                  ? `(目前: ${compVal ? compVal.split(',')[0].replace(/['"]/g, '') : '預設'})`
+                                  : opt.label;
+                            return (
+                              <option key={optVal} value={optVal} style={{ background: '#111827', color: '#fff' }}>
+                                {optLabel}
+                              </option>
+                            );
+                          })}
                         </select>
                       ) : def.type === 'color' ? (
                         <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
